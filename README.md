@@ -19,7 +19,8 @@ assets/
   og-cover.png / favicon.svg   OG 이미지(1200×630) · 파비콘
 scripts/
   fetch-weather.mjs            KMA 145격자 + MET 156좌표 수집 → data/forecast.json · data/courses/*.json
-  build-static.mjs             dist/ 생성 (홈·권역 6·코스 157 = 164 HTML, sitemap, robots, 404, _headers)
+  build-static.mjs             dist/ 생성 (홈·권역 6·코스 157 = 164 HTML, sitemap.xml·sitemap-all.xml, robots, 404, _headers)
+  test-legacy-redirect.mjs     legacy-redirect/ 매핑·폴백 자동 테스트
   lib/fixture.mjs              검증용 고정 샘플 예보 (네트워크·키 없이 빌드 시험)
 legacy-redirect/               옛 GitHub Pages URL → golfnalssi.com 리다이렉트 껍데기 + 적용 안내
 .github/workflows/update-and-deploy.yml   cron(3시간) 수집 → 빌드 → Cloudflare Pages 배포
@@ -51,7 +52,9 @@ python3 -m http.server 8080 -d dist
 | `/index.html` | 1 | 지도(Leaflet)·즐겨찾기·권역 허브 링크·전국 157곳 정적 링크 |
 | `/sudogwon/` `/gangwon/` `/chungcheong/` `/yeongnam/` `/honam/` `/jeju/` | 6 | 권역 허브 (지역별 목록 + 오늘 날씨) |
 | `/courses/{id}/index.html` | 157 | 코스 페이지: title·description·canonical·OG·`GolfCourse`+`BreadcrumbList`+`WebPage`+`FAQPage` JSON-LD, 10일 표, 시간대별(06–19시), 출처 비교, FAQ, 내부 링크 |
-| `/sitemap.xml` · `/robots.txt` | — | 164개 canonical URL (`https://golfnalssi.com`) |
+| `/sitemap.xml` | 27 | **초기 제출용**: 홈 1 + 권역 허브 6 + 우선 색인 코스 20(`site.config.json`의 `sitemapPriorityCourseSlugs`) |
+| `/sitemap-all.xml` | 164 | **2단계 확장용**: 홈 1 + 권역 6 + 코스 전체 157 |
+| `/robots.txt` | — | `Sitemap: https://golfnalssi.com/sitemap.xml` 유지 |
 | `/data/summary.json` · `/data/courses/{id}.json` | — | 홈 즐겨찾기 카드·코스 페이지용 로컬 JSON |
 | `/assets/*` · `/404.html` · `/_headers` | — | 공통 자산 · 404 · Cloudflare Pages 캐시 헤더 |
 
@@ -63,6 +66,9 @@ python3 -m http.server 8080 -d dist
 - `goatCounterCode`: 새 중립 코드(예: `golfnalssi`)를 넣으면 GoatCounter 스크립트가 pages에 자동 삽입됩니다. **비어 있으면 분석 스크립트 없음** (기본값 비움 — 옛 개인 코드는 제거됨)
 - `cloudflareWebAnalyticsToken`: Cloudflare Web Analytics 토큰을 넣으면 자동 삽입(선택)
 - `naverSiteVerification` / `googleSiteVerification`: 값이 있으면 정적 `<head>`에 소유확인 메타 삽입
+- `sitemapPriorityCourseSlugs`: 초기 `sitemap.xml` 에 먼저 넣을 인기 코스 id(슬러그) 20개. `courses.js` 에 없는 id·중복이 있으면 빌드가 실패합니다. 현재 6개 권역에서 골고루 선정(수도권 5 · 강원 3 · 충청 3 · 영남 3 · 호남 2 · 제주 4):
+  `bbcheongna`, `club72`, `verthill`, `blackstonei`, `riviera`, `phoenix`, `alpensia`, `highone`, `woojung`, `anantijoongang`, `rainbow`, `busan`, `dongrae`, `tongdo`, `mudeung`, `jeonju`, `ninebridge`, `pinx`, `skyhill`, `haevichi`
+  (지점 안내: `courses.js` 에 실제로 있는 구장만 선택했습니다 — 예시로 들었던 사이프러스·파인비치·용평은 목록에 없어 제외)
 
 ## GitHub Secrets (저장소 Settings → Secrets and variables → Actions)
 
@@ -82,12 +88,16 @@ python3 -m http.server 8080 -d dist
 
 ## 옛 GitHub Pages 리다이렉트
 
-`legacy-redirect/` 폴더와 같은 폴더의 `README.md` 를 참고하세요.
+`legacy-redirect/` 폴더와 같은 폴더의 `README.md` 를 참고하세요. 옛 `detail.html` 은 `course`(코스 id)·`date`(YYYY-MM-DD)만 사용했으며,
+157개 옛 id → 새 `/courses/{id}/` 1:1 매핑과 알 수 없는 코스·좌표 전용 주소의 홈 폴백을 `legacy-redirect/legacy-redirect.js` 에 두었습니다.
+GitHub Pages 는 클라이언트 리다이렉트(canonical + meta refresh + JS replace), Cloudflare Pages 는 `_redirects` 로 서버 301(고정 경로만; 쿼리 파라미터별 매칭은 미지원)이 가능합니다.
 
 ## 검증 체크리스트
 
 ```bash
 node scripts/build-static.mjs
-# 빌드 스크립트가 자체 검증: HTML 164장(+404) · sitemap 164 URL · dist 내 금지 문자열/키 없음
+# 빌드 스크립트가 자체 검증: HTML 164장(+404) · sitemap.xml 27 URL · sitemap-all.xml 164 URL · 164개 HTML noindex 없음 · dist 내 금지 문자열/키 없음
+node scripts/test-legacy-redirect.mjs
+# legacy-redirect 매핑 테스트: 홈·verthill·대표 detail 케이스·미매칭 폴백·157개 코스 1:1 매핑
 test -f dist/index.html && test -f dist/sudogwon/index.html && test -f dist/courses/ariji/index.html
 ```

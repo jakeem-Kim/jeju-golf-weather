@@ -6,5 +6,27 @@
   "goatCounterCode": "",
   "cloudflareWebAnalyticsToken": "",
   "naverSiteVerification": "",
-  "googleSiteVerification": ""
+  "googleSiteVerification": "",
+  "sitemapPriorityCourseSlugs": [
+    "bbcheongna",
+    "club72",
+    "verthill",
+    "blackstonei",
+    "riviera",
+    "phoenix",
+    "alpensia",
+    "highone",
+    "woojung",
+    "anantijoongang",
+    "rainbow",
+    "busan",
+    "dongrae",
+    "tongdo",
+    "mudeung",
+    "jeonju",
+    "ninebridge",
+    "pinx",
+    "skyhill",
+    "haevichi"
+  ]
 }

@@ -4,7 +4,8 @@
  *
  * 입력: courses.js(코스 157곳) · site.config.json · data/forecast.json
  *       (data/forecast.json 이 없으면 검증용 fixture 로 빌드 — fixture=true 로 표시)
- * 출력: dist/  (홈 1 + 권역 허브 6 + 코스 157 = 164 HTML, sitemap.xml, robots.txt, 404, _headers, data/*.json)
+ * 출력: dist/  (홈 1 + 권역 허브 6 + 코스 157 = 164 HTML, sitemap.xml(우선 색인),
+ *              sitemap-all.xml(전체 164 URL), robots.txt, 404, _headers, data/*.json)
  *
  * 실행: node scripts/build-static.mjs
  */
@@ -39,6 +40,16 @@ const ZONES = ZONE_ORDER.map(name => ({
 }));
 const ZONE_BY_NAME = Object.fromEntries(ZONES.map(z => [z.name, z]));
 const zoneSlug = name => ZONE_SLUGS[name] || 'sudogwon';
+
+/* 초기 색인 우선 코스(사이트맵 분리용) — site.config.json 의 슬러그 = 코스 id */
+const COURSE_BY_ID = new Map(GOLF_COURSES.map(c => [c.id, c]));
+const PRIORITY_SLUGS_RAW = Array.isArray(CONFIG.sitemapPriorityCourseSlugs)
+  ? CONFIG.sitemapPriorityCourseSlugs.map(s => String(s == null ? '' : s).trim()).filter(Boolean)
+  : [];
+const PRIORITY_SLUGS = [...new Set(PRIORITY_SLUGS_RAW)];
+const PRIORITY_DUPES = PRIORITY_SLUGS_RAW.filter((s, i) => PRIORITY_SLUGS_RAW.indexOf(s) !== i);
+const PRIORITY_UNKNOWN = PRIORITY_SLUGS.filter(s => !COURSE_BY_ID.has(s));
+const PRIORITY_COURSES = PRIORITY_SLUGS.filter(s => COURSE_BY_ID.has(s)).map(s => COURSE_BY_ID.get(s));
 
 /* ── 데이터 로드 ───────────────────────────────────────── */
 async function loadForecast() {
@@ -634,13 +645,27 @@ function render404(forecast) {
   return headHtml({ title: `페이지를 찾을 수 없습니다 | ${SITE_NAME}`, description: '요청한 페이지를 찾을 수 없습니다.', canonical, noindex: true }) + '\n' + body;
 }
 
-function buildSitemap(lastmod, courses) {
+function sitemapXml(lastmod, urls) {
+  const items = urls.map(u => `  <url><loc>${xmlEsc(u.loc)}</loc><lastmod>${xmlEsc(lastmod)}</lastmod><changefreq>${u.changefreq}</changefreq><priority>${u.priority}</priority></url>`).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${items}\n</urlset>\n`;
+}
+
+/* 초기 제출용 sitemap.xml — 홈 1 + 권역 허브 6 + 우선 색인 코스(설정 슬러그)만 */
+function buildSitemap(lastmod) {
+  const urls = [];
+  urls.push({ loc: `${SITE}/`, priority: '1.0', changefreq: 'hourly' });
+  for (const z of ZONES) urls.push({ loc: `${SITE}/${z.slug}/`, priority: '0.8', changefreq: 'daily' });
+  for (const c of PRIORITY_COURSES) urls.push({ loc: `${SITE}/courses/${c.id}/`, priority: '0.8', changefreq: 'daily' });
+  return sitemapXml(lastmod, urls);
+}
+
+/* 2단계 확장용 sitemap-all.xml — 홈 1 + 권역 6 + 코스 전체(157) = 164 URL */
+function buildAllSitemap(lastmod, courses) {
   const urls = [];
   urls.push({ loc: `${SITE}/`, priority: '1.0', changefreq: 'hourly' });
   for (const z of ZONES) urls.push({ loc: `${SITE}/${z.slug}/`, priority: '0.8', changefreq: 'daily' });
   for (const c of courses) urls.push({ loc: `${SITE}/courses/${c.id}/`, priority: '0.7', changefreq: 'daily' });
-  const items = urls.map(u => `  <url><loc>${xmlEsc(u.loc)}</loc><lastmod>${xmlEsc(lastmod)}</lastmod><changefreq>${u.changefreq}</changefreq><priority>${u.priority}</priority></url>`).join('\n');
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${items}\n</urlset>\n`;
+  return sitemapXml(lastmod, urls);
 }
 
 /* ── 빌드 ──────────────────────────────────────────────── */
@@ -720,8 +745,10 @@ async function main() {
 
   // robots · sitemap · 404 · _headers
   await writeDist('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
-  const sitemap = buildSitemap(buildIso, GOLF_COURSES);
+  const sitemap = buildSitemap(buildIso);
+  const sitemapAll = buildAllSitemap(buildIso, GOLF_COURSES);
   await writeDist('sitemap.xml', sitemap);
+  await writeDist('sitemap-all.xml', sitemapAll);
   await writeDist('404.html', render404(forecast));
   await writeDist('_headers', `/*
   X-Content-Type-Options: nosniff
@@ -739,31 +766,51 @@ async function main() {
   const allFiles = await walkFiles(DIST);
   const htmlFiles = allFiles.filter(f => f.endsWith('.html'));
   const sitemapLocs = (sitemap.match(/<loc>/g) || []).length;
-  const forbidden = [new RegExp(['open', 'meteo'].join('-'), 'i')];
+  const sitemapAllLocs = (sitemapAll.match(/<loc>/g) || []).length;
+  const forbidden = [
+    new RegExp(['open', 'meteo'].join('-'), 'i'),
+    new RegExp(['ja', 'keem'].join(''), 'i')
+  ];
   const key = (process.env.KMA_SERVICE_KEY || '').trim();
   const leaks = [];
   for (const f of allFiles) {
     if (f.endsWith('.png')) continue;
     const txt = await fs.readFile(f, 'utf8');
-    if (forbidden.some(re => re.test(txt))) leaks.push(`${path.relative(DIST, f)}: 금지된 외부 예보 API 문자열`);
+    if (forbidden.some(re => re.test(txt))) leaks.push(`${path.relative(DIST, f)}: 금지 문자열(외부 예보 API·옛 계정명)`);
     if (key && txt.includes(key)) leaks.push(`${path.relative(DIST, f)}: KMA_SERVICE_KEY 값 노출`);
   }
   const expectedHtml = 1 + ZONES.length + GOLF_COURSES.length;
+  const expectedPriorityLocs = 1 + ZONES.length + PRIORITY_COURSES.length;
   const problems = [];
   if (htmlCount !== expectedHtml) problems.push(`HTML 수 불일치: ${htmlCount} ≠ ${expectedHtml}`);
   if (htmlFiles.length !== expectedHtml + 1) problems.push(`dist HTML 파일 수(404 포함): ${htmlFiles.length} ≠ ${expectedHtml + 1}`);
-  if (sitemapLocs !== expectedHtml) problems.push(`sitemap URL 수: ${sitemapLocs} ≠ ${expectedHtml}`);
+  if (PRIORITY_UNKNOWN.length) problems.push(`sitemapPriorityCourseSlugs 에 없는 코스 id: ${PRIORITY_UNKNOWN.join(', ')}`);
+  if (PRIORITY_DUPES.length) problems.push(`sitemapPriorityCourseSlugs 중복: ${[...new Set(PRIORITY_DUPES)].join(', ')}`);
+  if (!PRIORITY_COURSES.length) problems.push('sitemapPriorityCourseSlugs 가 비어 있음');
+  if (sitemapLocs !== expectedPriorityLocs) problems.push(`sitemap.xml URL 수: ${sitemapLocs} ≠ ${expectedPriorityLocs}`);
+  if (sitemapAllLocs !== expectedHtml) problems.push(`sitemap-all.xml URL 수: ${sitemapAllLocs} ≠ ${expectedHtml}`);
+  // 우선 sitemap URL 은 모두 전체 sitemap-all 에도 있어야 한다
+  const allLocSet = new Set([...sitemapAll.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]));
+  for (const m of sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)) {
+    if (!allLocSet.has(m[1])) problems.push(`sitemap.xml URL 이 sitemap-all.xml 에 없음: ${m[1]}`);
+  }
+  // 164개 일반 HTML 에는 noindex 가 없어야 한다(404 만 noindex)
+  for (const f of htmlFiles) {
+    if (path.basename(f) === '404.html') continue;
+    const txt = await fs.readFile(f, 'utf8');
+    if (/name="robots" content="noindex/.test(txt)) problems.push(`${path.relative(DIST, f)}: noindex 설정됨`);
+  }
   if (leaks.length) problems.push('금지 문자열 발견:\n  ' + leaks.join('\n  '));
 
   console.log(`[빌드] HTML ${htmlCount}장 (홈 1 · 권역 ${ZONES.length} · 코스 ${GOLF_COURSES.length}) + 404 → dist/`);
-  console.log(`[빌드] sitemap.xml URL ${sitemapLocs}개 · robots.txt Sitemap=${SITE}/sitemap.xml · 데이터 JSON ${GOLF_COURSES.length + 1}개`);
+  console.log(`[빌드] sitemap.xml URL ${sitemapLocs}개 (홈 1 + 권역 ${ZONES.length} + 우선 코스 ${PRIORITY_COURSES.length}) · sitemap-all.xml URL ${sitemapAllLocs}개 · robots.txt Sitemap=${SITE}/sitemap.xml · 데이터 JSON ${GOLF_COURSES.length + 1}개`);
   const htmlTotal = allFiles.filter(f => f.endsWith('.html')).length;
   console.log(`[빌드] 총 파일 ${allFiles.length}개 · HTML ${htmlTotal}개(404 포함) · fixture=${!!forecast.fixture} · today=${todayStr}`);
   if (problems.length) {
     console.error('[검증 실패]\n - ' + problems.join('\n - '));
     process.exitCode = 1;
   } else {
-    console.log('[검증] HTML 수 · sitemap URL 수 · 금지 문자열(외부 예보 API·키) 없음 — OK');
+    console.log('[검증] HTML 수 · sitemap.xml/sitemap-all.xml URL 수 · 우선 코스 설정 · 금지 문자열(외부 예보 API·옛 계정명·키) 없음 — OK');
   }
 }
 

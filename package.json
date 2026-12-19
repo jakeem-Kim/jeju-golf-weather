@@ -10,6 +10,7 @@
     "fetch": "node scripts/fetch-weather.mjs",
     "fetch:dry": "node scripts/fetch-weather.mjs --dry-run",
     "fetch:fixture": "node scripts/fetch-weather.mjs --fixture",
-    "build": "node scripts/build-static.mjs"
+    "build": "node scripts/build-static.mjs",
+    "test:legacy": "node scripts/test-legacy-redirect.mjs"
   }
 }

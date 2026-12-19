@@ -7,26 +7,21 @@
 <meta name="robots" content="noindex,nofollow">
 <link rel="canonical" id="canon" href="https://golfnalssi.com/">
 <meta http-equiv="refresh" content="0;url=https://golfnalssi.com/">
+<script src="legacy-redirect.js"></script>
 <script>
 (function(){
-  var SITE = "https://golfnalssi.com";
-  var p = new URLSearchParams(location.search);
-  var course = p.get("course") || "";
-  var date = p.get("date") || "";
-  var target = SITE + "/";
-  if (/^[a-z0-9_-]{1,40}$/.test(course)) {
-    target = SITE + "/courses/" + course + "/";
-    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) target += "?date=" + date;
-  }
-  var c = document.getElementById("canon");
-  if (c) c.setAttribute("href", target);
-  var m = document.querySelector('meta[http-equiv="refresh"]');
-  if (m) m.setAttribute("content", "0;url=" + target);
+  var target = "https://golfnalssi.com/";
+  try {
+    if (window.GolfLegacyRedirect) {
+      target = window.GolfLegacyRedirect.resolve("detail", location.search);
+      window.GolfLegacyRedirect.applyToDocument(target, document);
+    }
+  } catch (e) {}
   location.replace(target);
 })();
 </script>
 </head>
 <body>
-<p>골프날씨 새 주소로 이동합니다. <a href="https://golfnalssi.com/">https://golfnalssi.com/</a></p>
+<p>골프날씨 새 주소로 이동합니다. <a id="legacy-go" href="https://golfnalssi.com/">https://golfnalssi.com/</a></p>
 </body>
 </html>
