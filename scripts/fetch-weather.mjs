@@ -6,6 +6,8 @@
  *   1) 기상청(KMA) 단기예보 — data.go.kr 「기상청_단기예보 조회서비스」 (공공누리 제1유형)
  *      · 고유 격자(nx,ny)마다 1회 호출 → 157곳 / 고유 격자 약 145개
  *      · 인증키는 환경변수 KMA_SERVICE_KEY 로만 주입하며 로그·산출물에 남기지 않음
+ *      · '%xx' 패턴이 있는 Encoding 키는 원문으로 1회 디코딩한 뒤 encodeURIComponent 1회만 적용
+ *        (Decoding 원문 키는 건드리지 않음 · 값은 출력하지 않음)
  *   2) 노르웨이 기상청(MET Norway) Locationforecast 2.0 compact (CC BY 4.0)
  *      · 고유 좌표(소수 4자리)마다 1회 호출 → 약 156개
  *      · User-Agent: golfnalssi.com https://golfnalssi.com/
@@ -79,6 +81,27 @@ async function writeJson(file, obj) {
   await fs.writeFile(file, JSON.stringify(obj, null, 1) + '\n', 'utf8');
 }
 
+/* ── KMA_SERVICE_KEY 자동 정규화 ───────────────────────────
+ * 공공데이터포털 인증키는 Decoding 원문(+, /, == 포함)을 그대로 넣고 이 스크립트가
+ * encodeURIComponent 로 1회 인코딩하는 것이 기준이다. Secret 에 Encoding 키(%2B·%2F·%3D…)가
+ * 들어오면 그대로 한 번 더 인코딩되어 %252B…(이중 인코딩)가 되고 게이트웨이가 키를 찾지 못한다.
+ * '%xx' 패턴이 있을 때만 decodeURIComponent 를 try/catch 로 시도해 원문으로 되돌리고,
+ * 요청 URL 에서 encodeURIComponent 로 1회만 인코딩한다. Decoding 원문은 절대 decodeURIComponent
+ * 하지 않는다. 잘못된 '%' 시퀀스로 디코딩이 실패하면 원본 키로 그대로 진행한다. 키 값은 로그에 남기지 않는다. */
+const KMA_KEY_PCT_RE = /%[0-9A-Fa-f]{2}/;
+
+export function normalizeKmaKey(raw) {
+  const trimmed = String(raw == null ? '' : raw).trim();
+  if (!trimmed) return { key: '', normalized: false, decodeFailed: false };
+  if (!KMA_KEY_PCT_RE.test(trimmed)) return { key: trimmed, normalized: false, decodeFailed: false };
+  try {
+    const decoded = decodeURIComponent(trimmed);
+    return { key: decoded, normalized: decoded !== trimmed, decodeFailed: false };
+  } catch {
+    return { key: trimmed, normalized: false, decodeFailed: true };
+  }
+}
+
 /** 오류 메시지에서 인증키가 노출될 수 있는 부분을 지운다 */
 function cleanErr(e) {
   const name = e && e.name ? e.name : 'Error';
@@ -109,29 +132,43 @@ const KMA_ERROR_HINTS = {
   UNREGISTERED_IP_ERROR: '등록되지 않은 IP',
 };
 
-function maskSecret(text, key) {
+export function maskSecret(text, key) {
   let s = String(text || '');
-  if (key) {
-    const forms = new Set([key, encodeURIComponent(key)]);
-    try { forms.add(decodeURIComponent(key)); } catch { /* 잘못된 인코딩이면 무시 */ }
+  const keys = (Array.isArray(key) ? key : [key]).filter(Boolean);
+  for (const k of keys) {
+    const forms = new Set([String(k)]);
+    try { forms.add(encodeURIComponent(k)); } catch { /* 무시 */ }
+    try { forms.add(decodeURIComponent(k)); } catch { /* 잘못된 인코딩이면 무시 */ }
+    try { forms.add(encodeURIComponent(encodeURIComponent(k))); } catch { /* 무시 */ }
     for (const f of forms) if (f && f.length >= 8) s = s.split(f).join('***');
   }
   return s.replace(/serviceKey=[^&\s'"<>]+/gi, 'serviceKey=***');
 }
 
-/** 기상청/게이트웨이 오류 본문에서 진단 정보를 뽑는다. { code, message, hint } */
-function diagnoseKmaBody(bodyText, key) {
+/** 기상청/게이트웨이 오류 본문에서 진단 정보를 뽑는다. { code, message, hint }
+ *  · XML 게이트웨이: <OpenAPI_ServiceResponse><cmmMsgHeader> 의 <returnReasonCode>·<errMsg>·<returnAuthMsg>
+ *  · JSON 게이트웨이: OpenAPI_ServiceResponse.cmmMsgHeader { returnReasonCode, errMsg, returnAuthMsg }
+ *  · KMA JSON: response.header { resultCode, resultMsg } */
+export function diagnoseKmaBody(bodyText, key) {
   const body = maskSecret(bodyText, key);
   const tag = (name) => {
     const m = body.match(new RegExp(`<${name}>\\s*([^<]*?)\\s*</${name}>`, 'i'));
-    return m ? m[1] : '';
+    return m ? m[1].trim() : '';
   };
   let code = tag('returnReasonCode') || tag('resultCode');
   let message = tag('returnAuthMsg') || tag('errMsg') || tag('resultMsg');
-  if (!code && !message) {
+  if (!code || !message) {
     try {
-      const h = JSON.parse(body)?.response?.header;
-      if (h) { code = String(h.resultCode || ''); message = String(h.resultMsg || ''); }
+      const j = JSON.parse(body);
+      const gw = j && j.OpenAPI_ServiceResponse && j.OpenAPI_ServiceResponse.cmmMsgHeader;
+      const kmaHeader = j && j.response && j.response.header;
+      if (gw) {
+        if (!code) code = String(gw.returnReasonCode || '').trim();
+        if (!message) message = String(gw.errMsg || gw.returnAuthMsg || '').trim();
+      } else if (kmaHeader) {
+        if (!code) code = String(kmaHeader.resultCode || '').trim();
+        if (!message) message = String(kmaHeader.resultMsg || '').trim();
+      }
     } catch { /* JSON 아님 */ }
   }
   if (!code && !message) {
@@ -271,7 +308,7 @@ function kmaDailyFromDay(day) {
   };
 }
 
-function kmaRequestUrl(key, base, g) {
+export function kmaRequestUrl(key, base, g) {
   return `${KMA_ENDPOINT}?serviceKey=${encodeURIComponent(key)}`
     + `&pageNo=1&numOfRows=1000&dataType=JSON&base_date=${base.base_date}&base_time=${base.base_time}`
     + `&nx=${g.nx}&ny=${g.ny}`;
@@ -590,13 +627,17 @@ function sampleMetPayload() {
 }
 
 function dryRun(plans) {
-  const key = (process.env.KMA_SERVICE_KEY || '').trim();
+  const rawKey = process.env.KMA_SERVICE_KEY || '';
+  const keyInfo = normalizeKmaKey(rawKey);
+  const key = keyInfo.key;
   console.log('=== fetch-weather.mjs --dry-run (네트워크 호출 없음) ===');
   console.log(`코스 ${GOLF_COURSES.length}곳 · KMA 고유 격자 ${plans.grids.size} · MET 고유 좌표 ${plans.coords.size}`);
   console.log(`KMA_SERVICE_KEY: ${key ? `설정됨 (길이 ${key.length}, 값은 출력하지 않음)` : '미설정 → 실수집 시 MET 전용 + 직전 캐시 폴백'}`);
   if (key) {
-    const issues = checkKmaKeyFormat(process.env.KMA_SERVICE_KEY || '');
+    const issues = checkKmaKeyFormat(rawKey);
     console.log(`KMA_SERVICE_KEY 형식 점검: ${issues.length ? issues.join(' · ') : '이상 없음'}`);
+    if (keyInfo.normalized) console.log('[KMA] Encoding 키 감지 → 자동 디코딩 후 1회 인코딩합니다(값은 출력하지 않음).');
+    else if (keyInfo.decodeFailed) console.log('[KMA] 잘못된 % 시퀀스로 자동 디코딩 실패 → 원본 키로 진행합니다(값은 출력하지 않음).');
   }
   console.log(`KMA 기준시각: ${JSON.stringify(kmaBaseDateTime())}`);
   console.log(`MET User-Agent: ${MET_USER_AGENT}`);
@@ -645,15 +686,19 @@ async function main() {
   }
 
   await fs.mkdir(CACHE_DIR, { recursive: true });
-  const key = (process.env.KMA_SERVICE_KEY || '').trim();
+  const rawKey = process.env.KMA_SERVICE_KEY || '';
+  const keyInfo = normalizeKmaKey(rawKey);
+  const key = keyInfo.key;
   const wantKma = !FLAG_MET_ONLY;
   const wantMet = !FLAG_KMA_ONLY;
 
   let kma = { base: kmaBaseDateTime(), results: new Map(), stats: { fetched: 0, cached: 0, failed: 0, total: 0, skipped: true } };
   if (wantKma) {
     if (key) {
-      const issues = checkKmaKeyFormat(process.env.KMA_SERVICE_KEY || '');
+      const issues = checkKmaKeyFormat(rawKey);
       if (issues.length) console.warn(`[KMA] 인증키 형식 점검(값은 출력하지 않음): ${issues.join(' · ')}`);
+      if (keyInfo.normalized) console.log('[KMA] Encoding 키 감지 → 자동 디코딩 후 1회 인코딩합니다(값은 출력하지 않음).');
+      else if (keyInfo.decodeFailed) console.warn('[KMA] 잘못된 % 시퀀스로 자동 디코딩 실패 → 원본 키로 진행합니다(값은 출력하지 않음).');
       kma = await collectKma(plans, key);
     }
     else console.warn('[KMA] KMA_SERVICE_KEY 미설정 — KMA 수집을 건너뛰고 MET 전용/직전 캐시로 진행합니다.');
@@ -687,7 +732,13 @@ async function main() {
   console.log(`[요약] KMA 있는 코스 ${withKma} · MET 있는 코스 ${withMet} · 데이터 없음 ${noData}`);
 }
 
-main().catch(err => {
-  console.error('[오류]', cleanErr(err));
-  process.exitCode = 1;
-});
+const IS_DIRECT_RUN = (() => {
+  try { return !!process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url); }
+  catch { return false; }
+})();
+if (IS_DIRECT_RUN) {
+  main().catch(err => {
+    console.error('[오류]', cleanErr(err));
+    process.exitCode = 1;
+  });
+}

@@ -12,6 +12,7 @@
     "fetch:fixture": "node scripts/fetch-weather.mjs --fixture",
     "build": "node scripts/build-static.mjs",
     "test:legacy": "node scripts/test-legacy-redirect.mjs",
-    "test:lightning": "node scripts/test-lightning.mjs"
+    "test:lightning": "node scripts/test-lightning.mjs",
+    "test:kma-key": "node scripts/test-kma-key.mjs"
   }
 }
