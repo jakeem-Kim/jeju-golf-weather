@@ -89,6 +89,69 @@ function cleanErr(e) {
     .slice(0, 200);
 }
 
+/* ── 기상청 오류 응답 진단 ────────────────────────────────
+ * 공공데이터포털 게이트웨이는 인증·차단 오류를 XML(OpenAPI_ServiceResponse)로,
+ * 기상청 서비스 오류는 JSON(response.header)으로 돌려준다. HTTP 상태만으로는
+ * 원인(키 미등록·IP 차단·한도 초과 등)을 구분할 수 없어 본문의 코드·메시지를 뽑는다.
+ * 키 값은 원문·URL 인코딩 형태 모두 가린다. */
+const KMA_ERROR_HINTS = {
+  '20': '서비스 접근 거부 — 해당 API 활용신청 승인 상태 확인',
+  '22': '호출 한도 초과 — 일일 트래픽 확인',
+  '29': '차단된 IP — 호출 서버(예: GitHub Actions 해외 IP) 차단 가능성, 활용지원센터 문의',
+  '30': '등록되지 않은 인증키 — Secret 값이 일반 인증키(Decoding)인지, 공백·따옴표가 없는지 확인',
+  '31': '기한 만료된 인증키 — 활용기간 연장 필요',
+  '32': '등록되지 않은 IP',
+  SERVICE_ACCESS_DENIED_ERROR: '서비스 접근 거부 — 해당 API 활용신청 승인 상태 확인',
+  LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR: '호출 한도 초과 — 일일 트래픽 확인',
+  BLACKLIST_IP_ACCESS_ERROR: '차단된 IP — 호출 서버(예: GitHub Actions 해외 IP) 차단 가능성, 활용지원센터 문의',
+  SERVICE_KEY_IS_NOT_REGISTERED_ERROR: '등록되지 않은 인증키 — Secret 값이 일반 인증키(Decoding)인지, 공백·따옴표가 없는지 확인',
+  DEADLINE_HAS_EXPIRED_ERROR: '기한 만료된 인증키 — 활용기간 연장 필요',
+  UNREGISTERED_IP_ERROR: '등록되지 않은 IP',
+};
+
+function maskSecret(text, key) {
+  let s = String(text || '');
+  if (key) {
+    const forms = new Set([key, encodeURIComponent(key)]);
+    try { forms.add(decodeURIComponent(key)); } catch { /* 잘못된 인코딩이면 무시 */ }
+    for (const f of forms) if (f && f.length >= 8) s = s.split(f).join('***');
+  }
+  return s.replace(/serviceKey=[^&\s'"<>]+/gi, 'serviceKey=***');
+}
+
+/** 기상청/게이트웨이 오류 본문에서 진단 정보를 뽑는다. { code, message, hint } */
+function diagnoseKmaBody(bodyText, key) {
+  const body = maskSecret(bodyText, key);
+  const tag = (name) => {
+    const m = body.match(new RegExp(`<${name}>\\s*([^<]*?)\\s*</${name}>`, 'i'));
+    return m ? m[1] : '';
+  };
+  let code = tag('returnReasonCode') || tag('resultCode');
+  let message = tag('returnAuthMsg') || tag('errMsg') || tag('resultMsg');
+  if (!code && !message) {
+    try {
+      const h = JSON.parse(body)?.response?.header;
+      if (h) { code = String(h.resultCode || ''); message = String(h.resultMsg || ''); }
+    } catch { /* JSON 아님 */ }
+  }
+  if (!code && !message) {
+    message = body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || '(본문 없음)';
+  }
+  const hint = KMA_ERROR_HINTS[message] || KMA_ERROR_HINTS[code] || '';
+  return { code, message: message.slice(0, 120), hint };
+}
+
+/** 인증키 형식 점검(값은 출력하지 않음). 문제 목록을 돌려준다. */
+function checkKmaKeyFormat(key) {
+  const issues = [];
+  if (!key) return issues;
+  if (key !== key.trim()) issues.push('앞뒤 공백 포함');
+  if (/^["']|["']$/.test(key.trim())) issues.push('따옴표 포함');
+  if (/%[0-9A-Fa-f]{2}/.test(key)) issues.push("'%xx' 포함 — Encoding 키로 보임(Decoding 키 권장, 이 스크립트가 직접 인코딩함)");
+  if (/\s/.test(key.trim())) issues.push('중간 공백·줄바꿈 포함');
+  return issues;
+}
+
 async function fetchWithRetry(url, options = {}, tries = 2) {
   let lastErr = null;
   for (let i = 0; i < tries; i++) {
@@ -220,8 +283,20 @@ async function collectKma(plans, key) {
   const stats = { fetched: 0, cached: 0, failed: 0, total: plans.grids.size, baseDate: base.base_date, baseTime: base.base_time };
   let first = true;
   let done = 0;
+  // 첫 응답부터 인증·차단류(401/403) 오류가 연속되면 키·IP 문제이므로 나머지 격자 호출을 멈춘다.
+  const AUTH_FAIL_STOP = 3;
+  let authFailStreak = 0;
+  let anySuccess = false;
+  let stopped = false;
+  const diagSeen = new Set();
   for (const [gk, g] of plans.grids) {
     if (LIMIT && done >= LIMIT) break;
+    if (stopped) {
+      const cachedRest = await readJson(path.join(KMA_CACHE_DIR, `${gk}.json`));
+      if (cachedRest) { results.set(gk, cachedRest); stats.cached++; } else stats.failed++;
+      done++;
+      continue;
+    }
     const file = path.join(KMA_CACHE_DIR, `${gk}.json`);
     const cached = await readJson(file);
     if (!FLAG_FORCE && cached && cached.baseDate === base.base_date && cached.baseTime === base.base_time) {
@@ -232,15 +307,40 @@ async function collectKma(plans, key) {
     first = false;
     try {
       const res = await fetchWithRetry(kmaRequestUrl(key, base, g));
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
+      const text = await res.text();
+      let json = null;
+      try { json = JSON.parse(text); } catch { /* 게이트웨이 오류는 XML로 온다 */ }
+      if (!res.ok || !json) {
+        const d = diagnoseKmaBody(text, key);
+        const sig = `${res.status}|${d.code}|${d.message}`;
+        if (!diagSeen.has(sig)) {
+          diagSeen.add(sig);
+          console.warn(`[KMA 진단] HTTP ${res.status} · 코드 ${d.code || '-'} · ${d.message}${d.hint ? ` → ${d.hint}` : ''}`);
+        }
+        if (res.status === 401 || res.status === 403) authFailStreak++;
+        throw new Error(`HTTP ${res.status}${d.code || d.message ? ` (${[d.code, d.message].filter(Boolean).join(' ')})` : ''}`);
+      }
       const parsed = parseKmaPayload(json);
-      if (!parsed.ok) throw new Error(parsed.error);
+      if (!parsed.ok) {
+        const sig = `200|${parsed.error}`;
+        if (!diagSeen.has(sig)) {
+          diagSeen.add(sig);
+          const code = (parsed.error.match(/resultCode (\S+)/) || [])[1] || '';
+          const hint = KMA_ERROR_HINTS[code] || '';
+          console.warn(`[KMA 진단] ${maskSecret(parsed.error, key)}${hint ? ` → ${hint}` : ''}`);
+        }
+        throw new Error(parsed.error);
+      }
       const rec = { gridKey: gk, nx: g.nx, ny: g.ny, baseDate: base.base_date, baseTime: base.base_time, fetchedAt: new Date().toISOString(), days: parsed.days };
       await writeJson(file, rec);
       results.set(gk, rec); stats.fetched++;
+      anySuccess = true; authFailStreak = 0;
     } catch (e) {
       stats.failed++;
+      if (!anySuccess && authFailStreak >= AUTH_FAIL_STOP) {
+        stopped = true;
+        console.warn(`[KMA] 처음 ${authFailStreak}건이 연속 인증·차단 오류(401/403) → 나머지 격자 호출을 멈추고 직전 캐시·MET로 진행합니다.`);
+      }
       if (cached) { results.set(gk, cached); console.warn(`[KMA] ${gk} 실패(${cleanErr(e)}) → 직전 캐시 사용`); }
       else console.warn(`[KMA] ${gk} 실패(${cleanErr(e)}) → 데이터 없음`);
     }
@@ -494,6 +594,10 @@ function dryRun(plans) {
   console.log('=== fetch-weather.mjs --dry-run (네트워크 호출 없음) ===');
   console.log(`코스 ${GOLF_COURSES.length}곳 · KMA 고유 격자 ${plans.grids.size} · MET 고유 좌표 ${plans.coords.size}`);
   console.log(`KMA_SERVICE_KEY: ${key ? `설정됨 (길이 ${key.length}, 값은 출력하지 않음)` : '미설정 → 실수집 시 MET 전용 + 직전 캐시 폴백'}`);
+  if (key) {
+    const issues = checkKmaKeyFormat(process.env.KMA_SERVICE_KEY || '');
+    console.log(`KMA_SERVICE_KEY 형식 점검: ${issues.length ? issues.join(' · ') : '이상 없음'}`);
+  }
   console.log(`KMA 기준시각: ${JSON.stringify(kmaBaseDateTime())}`);
   console.log(`MET User-Agent: ${MET_USER_AGENT}`);
   const g0 = plans.grids.values().next().value;
@@ -547,7 +651,11 @@ async function main() {
 
   let kma = { base: kmaBaseDateTime(), results: new Map(), stats: { fetched: 0, cached: 0, failed: 0, total: 0, skipped: true } };
   if (wantKma) {
-    if (key) kma = await collectKma(plans, key);
+    if (key) {
+      const issues = checkKmaKeyFormat(process.env.KMA_SERVICE_KEY || '');
+      if (issues.length) console.warn(`[KMA] 인증키 형식 점검(값은 출력하지 않음): ${issues.join(' · ')}`);
+      kma = await collectKma(plans, key);
+    }
     else console.warn('[KMA] KMA_SERVICE_KEY 미설정 — KMA 수집을 건너뛰고 MET 전용/직전 캐시로 진행합니다.');
   }
   let met = { results: new Map(), stats: { fetched: 0, cached: 0, notModified: 0, failed: 0, total: 0, skipped: true } };
