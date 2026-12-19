@@ -26,6 +26,8 @@ scripts/
   test-lightning.mjs           낙뢰 위험 3케이스 자동 테스트 (기상청+MET thunder / 미제공 확인 불가 / MET 전용)
   lib/fixture.mjs              검증용 고정 샘플 예보 (네트워크·키 없이 빌드 시험)
 legacy-redirect/               옛 GitHub Pages URL → golfnalssi.com 리다이렉트 껍데기 + 적용 안내
+                               (저장소 루트의 index.html·detail.html·verthill-yeongjong.html·legacy-redirect.js 에 적용됨,
+                                test-legacy-redirect.mjs 가 루트 사본과 원본이 같은지 검사)
 .github/workflows/update-and-deploy.yml   cron(3시간) 수집 → 빌드 → Cloudflare Pages 배포
 ```
 
