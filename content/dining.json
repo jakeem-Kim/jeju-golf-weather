@@ -1,6 +1,252 @@
 {
-  "_doc": "코스별 주변 식당. 형식·규칙은 README '주변 식당 데이터' 참고. courses 가 비어 있으면 코스 페이지에 식당 섹션이 나오지 않는다.",
+  "_doc": "코스별 주변 식당. 형식·규칙은 README '주변 식당 데이터' 참고. 파일럿 2026-12-19: 재비스 후보 표 + 카카오맵 장소 데이터 대조. 두 출처의 영업시간이 다르면 시간을 싣지 않고 '방문 전 확인'으로 둔다.",
   "version": 1,
   "inquiryUrl": "",
-  "courses": {}
+  "courses": {
+    "skyhill": [
+      {
+        "id": "daechun-jungmun",
+        "name": "대춘해장국 중문점",
+        "meal": [
+          "breakfast"
+        ],
+        "driveMin": 11,
+        "mapUrl": "https://place.map.kakao.com/1729096140",
+        "hours": "06:00~15:00",
+        "closed": "수요일",
+        "note": "해장국 · 전화번호가 출처마다 달라 지도 링크만 안내",
+        "sources": [
+          "https://place.map.kakao.com/1729096140"
+        ],
+        "verifiedAt": "2026-12-19",
+        "sponsored": false
+      },
+      {
+        "id": "jungmun-sudure",
+        "name": "중문수두리보말칼국수",
+        "meal": [
+          "lunch"
+        ],
+        "driveMin": 12,
+        "mapUrl": "https://place.map.kakao.com/1148098112",
+        "tel": "064-739-1070",
+        "hours": "08:00~16:00",
+        "closed": "화요일",
+        "note": "보말칼국수",
+        "sources": [
+          "https://place.map.kakao.com/1148098112"
+        ],
+        "verifiedAt": "2026-12-19",
+        "sponsored": false
+      },
+      {
+        "id": "sukseongdo-jungmun",
+        "name": "숙성도 중문점",
+        "meal": [
+          "dinner"
+        ],
+        "driveMin": 10,
+        "mapUrl": "https://place.map.kakao.com/204534740",
+        "tel": "064-739-5213",
+        "note": "흑돼지 숙성 구이 · 마감 시각 방문 전 확인",
+        "sources": [
+          "https://place.map.kakao.com/204534740"
+        ],
+        "verifiedAt": "2026-12-19",
+        "sponsored": false
+      }
+    ],
+    "seowonhills": [
+      {
+        "id": "yangpyeong-bangchuk",
+        "name": "양평해장국 방축점",
+        "meal": [
+          "breakfast"
+        ],
+        "driveMin": 9,
+        "mapUrl": "https://place.map.kakao.com/17162995",
+        "tel": "031-949-9898",
+        "note": "해장국 · 새벽 영업(여는 시각 방문 전 확인)",
+        "sources": [
+          "https://place.map.kakao.com/17162995"
+        ],
+        "verifiedAt": "2026-12-19",
+        "sponsored": false
+      },
+      {
+        "id": "nongga",
+        "name": "농가",
+        "meal": [
+          "lunch"
+        ],
+        "driveMin": 10,
+        "mapUrl": "https://place.map.kakao.com/26314700",
+        "tel": "031-958-2772",
+        "hours": "10:30~20:00",
+        "closed": "일요일",
+        "note": "한식(해물·생선)",
+        "sources": [
+          "https://place.map.kakao.com/26314700"
+        ],
+        "verifiedAt": "2026-12-19",
+        "sponsored": false
+      },
+      {
+        "id": "bangchukgol-hanwoo",
+        "name": "파주방축골한우마을",
+        "meal": [
+          "dinner"
+        ],
+        "driveMin": 9,
+        "mapUrl": "https://place.map.kakao.com/10886445",
+        "tel": "031-942-6200",
+        "hours": "11:00~21:00",
+        "closed": "월요일",
+        "note": "한우 구이",
+        "sources": [
+          "https://place.map.kakao.com/10886445"
+        ],
+        "verifiedAt": "2026-12-19",
+        "sponsored": false
+      }
+    ],
+    "gapyeongbenest": [
+      {
+        "id": "yangpyeong-dolsot",
+        "name": "양평돌솥해장국",
+        "meal": [
+          "breakfast"
+        ],
+        "driveMin": 10,
+        "mapUrl": "https://place.map.kakao.com/8609005",
+        "tel": "031-585-0081",
+        "note": "해장국 · 새벽 영업(영업시간 방문 전 확인)",
+        "sources": [
+          "https://place.map.kakao.com/8609005"
+        ],
+        "verifiedAt": "2026-12-19",
+        "sponsored": false
+      },
+      {
+        "id": "gapyeong-galbinara",
+        "name": "가평갈비나라",
+        "meal": [
+          "lunch"
+        ],
+        "driveMin": 5,
+        "mapUrl": "https://place.map.kakao.com/670456976",
+        "tel": "031-584-1515",
+        "note": "갈비 · 영업시간 방문 전 확인",
+        "sources": [
+          "https://place.map.kakao.com/670456976"
+        ],
+        "verifiedAt": "2026-12-19",
+        "sponsored": false
+      },
+      {
+        "id": "soyanggang-garden",
+        "name": "소양강가든",
+        "meal": [
+          "dinner"
+        ],
+        "driveMin": 11,
+        "mapUrl": "https://place.map.kakao.com/16312956",
+        "tel": "031-584-5540",
+        "hours": "11:00~21:00",
+        "note": "오리 요리",
+        "sources": [
+          "https://place.map.kakao.com/16312956"
+        ],
+        "verifiedAt": "2026-12-19",
+        "sponsored": false
+      }
+    ],
+    "bavista": [
+      {
+        "id": "unjung-haejang",
+        "name": "운중양평해장국설렁탕",
+        "meal": [
+          "breakfast"
+        ],
+        "driveMin": 7,
+        "mapUrl": "https://place.map.kakao.com/593358906",
+        "tel": "031-637-6583",
+        "note": "해장국·설렁탕 · 05:00 오픈(마감 시각 방문 전 확인)",
+        "sources": [
+          "https://place.map.kakao.com/593358906"
+        ],
+        "verifiedAt": "2026-12-19",
+        "sponsored": false
+      },
+      {
+        "id": "doldaengi-seokchongol",
+        "name": "돌댕이석촌골농가맛집",
+        "meal": [
+          "lunch"
+        ],
+        "driveMin": 7,
+        "mapUrl": "https://place.map.kakao.com/21302971",
+        "tel": "031-632-9540",
+        "note": "한식 농가맛집 · 영업시간·휴무일 방문 전 확인",
+        "sources": [
+          "https://place.map.kakao.com/21302971"
+        ],
+        "verifiedAt": "2026-12-19",
+        "sponsored": false
+      },
+      {
+        "id": "moga-hanwoo",
+        "name": "모가명품한우촌",
+        "meal": [
+          "dinner"
+        ],
+        "driveMin": 9,
+        "mapUrl": "https://place.map.kakao.com/15679250",
+        "tel": "031-631-6032",
+        "hours": "11:00~21:00 (브레이크 16~17시)",
+        "note": "한우 정육식당 · 라스트오더 20:30",
+        "sources": [
+          "https://place.map.kakao.com/15679250"
+        ],
+        "verifiedAt": "2026-12-19",
+        "sponsored": false
+      }
+    ],
+    "foresthill": [
+      {
+        "id": "myeongdeok-jatnamu",
+        "name": "명덕잣나무집",
+        "meal": [
+          "lunch"
+        ],
+        "driveMin": 3,
+        "mapUrl": "https://place.map.kakao.com/8990558",
+        "tel": "031-532-9734",
+        "note": "닭요리 · 영업시간 방문 전 확인",
+        "sources": [
+          "https://place.map.kakao.com/8990558"
+        ],
+        "verifiedAt": "2026-12-19",
+        "sponsored": false
+      },
+      {
+        "id": "jangsuchon",
+        "name": "장수촌 순두부보리밥",
+        "meal": [
+          "dinner"
+        ],
+        "driveMin": 12,
+        "mapUrl": "https://place.map.kakao.com/21295679",
+        "tel": "031-533-9207",
+        "hours": "09:30~21:00",
+        "closed": "수요일",
+        "note": "순두부·보리밥",
+        "sources": [
+          "https://place.map.kakao.com/21295679"
+        ],
+        "verifiedAt": "2026-12-19",
+        "sponsored": false
+      }
+    ]
+  }
 }
