@@ -126,18 +126,30 @@ function diagnoseKmaBody(bodyText, key) {
     const m = body.match(new RegExp(`<${name}>\\s*([^<]*?)\\s*</${name}>`, 'i'));
     return m ? m[1] : '';
   };
+  // 게이트웨이 오류는 XML 또는 JSON({"OpenAPI_ServiceResponse":{"cmmMsgHeader":{...}}})으로 온다.
+  // errMsg 와 returnAuthMsg 중 어느 쪽에 오류 코드명이 들어오는지 응답마다 달라 둘 다 모은다.
   let code = tag('returnReasonCode') || tag('resultCode');
-  let message = tag('returnAuthMsg') || tag('errMsg') || tag('resultMsg');
-  if (!code && !message) {
+  let msgs = [tag('errMsg'), tag('returnAuthMsg'), tag('resultMsg')];
+  if (!code && !msgs.some(Boolean)) {
     try {
-      const h = JSON.parse(body)?.response?.header;
-      if (h) { code = String(h.resultCode || ''); message = String(h.resultMsg || ''); }
+      const obj = JSON.parse(body);
+      const gw = obj?.OpenAPI_ServiceResponse?.cmmMsgHeader;
+      const h = obj?.response?.header;
+      if (gw) {
+        code = String(gw.returnReasonCode ?? '');
+        msgs = [gw.errMsg, gw.returnAuthMsg].map(v => (v == null ? '' : String(v)));
+      } else if (h) {
+        code = String(h.resultCode ?? '');
+        msgs = [String(h.resultMsg ?? '')];
+      }
     } catch { /* JSON 아님 */ }
   }
+  msgs = [...new Set(msgs.map(m => String(m || '').trim()).filter(m => m && m !== 'SERVICE ERROR'))];
+  let message = msgs.join(' / ');
   if (!code && !message) {
     message = body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || '(본문 없음)';
   }
-  const hint = KMA_ERROR_HINTS[message] || KMA_ERROR_HINTS[code] || '';
+  const hint = msgs.map(m => KMA_ERROR_HINTS[m]).find(Boolean) || KMA_ERROR_HINTS[code] || '';
   return { code, message: message.slice(0, 120), hint };
 }
 
