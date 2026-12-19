@@ -50,6 +50,7 @@ h1,h2,h3,h4{letter-spacing:-.3px;text-wrap:balance}
 .eyebrow{font-size:12px;font-weight:800;letter-spacing:1.5px;color:var(--accent)}
 h1{font-size:30px;margin:6px 0 6px;line-height:1.25}
 .hero p{color:var(--muted);font-size:14px;margin:0;max-width:70ch}
+.kma-notice{margin:12px 0 0;padding:9px 13px;border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:8px;background:var(--panel);color:var(--txt);font-size:13px;font-weight:600;max-width:70ch}
 
 /* 공통 패널·섹션 */
 .section{margin-top:30px}

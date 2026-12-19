@@ -150,6 +150,14 @@ function fixtureBanner(forecast) {
   return forecast.fixture ? `<div class="fixture-banner" role="note">검증용 샘플 데이터로 생성된 페이지입니다. 실제 발표값이 아닙니다.</div>` : '';
 }
 
+/** 빌드 시점에 KMA(기상청) 데이터가 하나라도 있는 코스 수 — 0건일 때만 홈에 임시 고지를 띄운다 */
+function countKmaCourses(records) {
+  let n = 0;
+  for (const c of GOLF_COURSES) if ((records[c.id].days || []).some(d => d.kma)) n++;
+  return n;
+}
+const KMA_NOTICE_TEXT = '기상청 수집 일시 중단, MET 대체 중 · 강수확률 미제공';
+
 function attributionFooter(forecast) {
   const genTxt = kstDateTimeLabel(forecast.generatedAt || new Date().toISOString());
   return `<footer class="site-foot" id="sources"><div class="wrap">
@@ -228,6 +236,10 @@ function renderHome(forecast, records, todayStr) {
   const tomorrow = (() => { const d = new Date(todayStr + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); })();
 
   const extraHead = `<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">`;
+  const kmaCourseCount = countKmaCourses(records);
+  const kmaNotice = kmaCourseCount === 0
+    ? `<p class="kma-notice" role="note">${esc(KMA_NOTICE_TEXT)}</p>`
+    : '';
 
   const body = `${fixtureBanner(forecast)}
 ${siteHeader(null)}
@@ -236,6 +248,7 @@ ${siteHeader(null)}
     <div class="eyebrow">⛳ GOLF NALSSI</div>
     <h1>골프장 날씨 · 전국 ${count}곳 10일 예보</h1>
     <p>지도에서 골프장을 고르거나 목록에서 선택하면, 기상청 단기예보와 노르웨이 MET 10일 예보로 만든 라운딩 날씨 페이지(시간대별 기온·강수확률·바람·낙뢰 위험)로 이동합니다. 3시간마다 자동 갱신됩니다.</p>
+    ${kmaNotice}
   </section>
 
   <section class="panel map-panel" aria-label="지도에서 골프장 선택">
@@ -782,6 +795,7 @@ async function main() {
     if (key && txt.includes(key)) leaks.push(`${path.relative(DIST, f)}: KMA_SERVICE_KEY 값 노출`);
   }
   const expectedHtml = 1 + ZONES.length + GOLF_COURSES.length;
+  const kmaCourseCount = countKmaCourses(records);
   const expectedPriorityLocs = 1 + ZONES.length + PRIORITY_COURSES.length;
   const problems = [];
   if (htmlCount !== expectedHtml) problems.push(`HTML 수 불일치: ${htmlCount} ≠ ${expectedHtml}`);
@@ -824,6 +838,7 @@ async function main() {
   console.log(`[빌드] sitemap.xml URL ${sitemapLocs}개 (홈 1 + 권역 ${ZONES.length} + 우선 코스 ${PRIORITY_COURSES.length}) · sitemap-all.xml URL ${sitemapAllLocs}개 · robots.txt Sitemap=${SITE}/sitemap.xml · 데이터 JSON ${GOLF_COURSES.length + 1}개`);
   const htmlTotal = allFiles.filter(f => f.endsWith('.html')).length;
   console.log(`[빌드] 총 파일 ${allFiles.length}개 · HTML ${htmlTotal}개(404 포함) · fixture=${!!forecast.fixture} · today=${todayStr}`);
+  console.log(`[고지] KMA 데이터 있는 코스 ${kmaCourseCount}/${GOLF_COURSES.length}${kmaCourseCount === 0 ? ` → 홈에 임시 고지 자동 표시("${KMA_NOTICE_TEXT}")` : ' → 홈 임시 고지 없음'}`);
   console.log(`[낙뢰] 일별 ${allRiskDays}건 중 기상청 구간 ${kmaRiskDays}건(낮음 ${kmaLowRiskDays}건) · 높음 ${thunderRiskDays} · 확인 불가 ${unknownRiskDays} · MET 전용 낮음 ${metLowRiskDays}`);
   if (problems.length) {
     console.error('[검증 실패]\n - ' + problems.join('\n - '));
