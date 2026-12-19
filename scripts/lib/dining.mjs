@@ -77,6 +77,8 @@ export function validateDining(raw, courseIds, todayStr) {
       if (!isHttpsUrl(e.mapUrl)) problems.push(`${at}: mapUrl 은 https:// 지도 링크`);
       if (e.tel != null && e.tel !== '' && !TEL_RE.test(String(e.tel))) problems.push(`${at}: tel 형식 오류(예: 064-123-4567)`);
       if (e.note != null && String(e.note).length > 60) problems.push(`${at}: note 는 60자 이내`);
+      if (e.hours != null && (typeof e.hours !== 'string' || !e.hours.trim() || e.hours.length > 40)) problems.push(`${at}: hours 는 1~40자 문자열(예: 06:00~15:00)`);
+      if (e.closed != null && (typeof e.closed !== 'string' || !e.closed.trim() || e.closed.length > 20)) problems.push(`${at}: closed 는 1~20자 문자열(예: 수요일)`);
       if (!Array.isArray(e.sources) || !e.sources.length || e.sources.some(s => !isHttpsUrl(s))) problems.push(`${at}: sources 에 확인한 출처 https 주소 1개 이상`);
       if (!isValidDate(e.verifiedAt)) problems.push(`${at}: verifiedAt 은 YYYY-MM-DD`);
       else if (todayStr && e.verifiedAt > todayStr) problems.push(`${at}: verifiedAt 이 미래 날짜`);
@@ -85,7 +87,9 @@ export function validateDining(raw, courseIds, todayStr) {
 
       const entry = {
         id: e.id, name, meals: meals.filter(m => MEALS.includes(m)), driveMin: e.driveMin, mapUrl: e.mapUrl,
-        tel: e.tel ? String(e.tel) : '', note: e.note ? String(e.note) : '', verifiedAt: e.verifiedAt, sponsored: e.sponsored === true
+        tel: e.tel ? String(e.tel) : '', note: e.note ? String(e.note) : '',
+        hours: e.hours ? String(e.hours).trim() : '', closed: e.closed ? String(e.closed).trim() : '',
+        verifiedAt: e.verifiedAt, sponsored: e.sponsored === true
       };
       if (entry.sponsored) {
         if (!isValidDate(e.sponsorUntil)) { problems.push(`${at}: 광고(sponsored) 항목은 sponsorUntil(YYYY-MM-DD) 필수`); return; }
@@ -117,7 +121,8 @@ function itemHtml(courseId, e, esc) {
   if (e.tel) links.push(`<a class="dl-tel" href="${goPath(courseId, e.id, 'tel')}" rel="${rel}">전화</a>`);
   return `<li class="dining-item${e.sponsored ? ' is-ad' : ''}">
         <div class="di-top">${e.sponsored ? '<span class="ad-badge">광고</span>' : ''}<span class="di-name">${esc(e.name)}</span>${meals}</div>
-        <div class="di-meta">차로 약 ${e.driveMin}분${e.note ? ` · ${esc(e.note)}` : ''}</div>
+        <div class="di-meta">차로 약 ${e.driveMin}분${e.hours ? ` · ${esc(e.hours)}` : ''}${e.closed ? ` · <b class="di-closed">${esc(e.closed)} 휴무</b>` : ''}</div>${e.note ? `
+        <div class="di-note">${esc(e.note)}</div>` : ''}
         <div class="di-links">${links.join('')}<span class="di-checked">정보 확인일 ${esc(e.verifiedAt)}</span></div>
       </li>`;
 }

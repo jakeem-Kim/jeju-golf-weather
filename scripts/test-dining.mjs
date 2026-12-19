@@ -80,6 +80,12 @@ check('방문 전 확인 문구', /방문 전에 확인하세요/.test(html), tr
 check('광고 고지 문구', /광고비를 받고 노출/.test(html), true);
 check('문의 링크(설정 시)', /입점·제휴 문의/.test(html), true);
 check('문의 링크(미설정 시 없음)', /입점·제휴 문의/.test(renderDiningSection({ id: 'skyhill', name: 'x' }, ok.byCourse.skyhill, '')), false);
+const hz = v({ skyhill: [base({ hours: '06:00~15:00', closed: '수요일' })] });
+check('hours·closed: 검증 통과', hz.problems, []);
+const hzHtml = renderDiningSection({ id: 'skyhill', name: 'x' }, hz.byCourse.skyhill, '');
+check('hours 표시', /06:00~15:00/.test(hzHtml), true);
+check('휴무일 표시', /수요일 휴무/.test(hzHtml), true);
+check('hours 41자 → 실패', has(v({ skyhill: [base({ hours: 'x'.repeat(41) })] }), /hours/), true);
 check('HTML 이스케이프', /&lt;b&gt;/.test(renderDiningSection({ id: 'skyhill', name: 'x' }, v({ skyhill: [base({ name: '<b>집' })] }).byCourse.skyhill, '')), true);
 
 /* 5) 이동 페이지 */

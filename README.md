@@ -150,6 +150,7 @@ test -f dist/index.html && test -f dist/sudogwon/index.html && test -f dist/cour
 
 - `meal`: `breakfast` / `lunch` / `dinner` 중 하나 이상
 - `driveMin`: 차로 걸리는 분(0~120)
+- `hours`(선택): 영업시간 문자열(예: `06:00~15:00`, 40자 이내) / `closed`(선택): 휴무일(예: `수요일`, 20자 이내). 카드에 함께 표시돼 헛걸음을 줄입니다.
 - `mapUrl`·`sources`: https 주소. `sources`에는 확인한 출처를 하나 이상 넣습니다.
 - `verifiedAt`: 정보를 확인한 날입니다. 60일이 지나면 빌드 때 경고가 나옵니다.
 - 광고: `"sponsored": true`와 `"sponsorUntil": "YYYY-MM-DD"`를 함께 넣습니다.
