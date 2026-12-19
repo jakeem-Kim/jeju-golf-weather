@@ -158,6 +158,23 @@
     return s;
   }
 
+  /** 공유·미리보기용 한 줄 요약. 예: '12/20(일) 흐림 3°/-5° · 강수 30%'
+   *  - 수치는 그날 대표 출처(오늘~3일 기상청, 이후 MET) 값을 그대로 옮긴다(자체 판단·특보성 표현 없음).
+   *  - 강수확률은 기상청 구간에만 있다(MET 미제공). */
+  function shareLine(day) {
+    const s = daySummary(day);
+    const p = s && s.primary;
+    if (!p) return '';
+    const [m, d] = day.date.slice(5).split('-').map(Number);
+    const parts = [`${m}/${d}(${weekdayShort(day.date)})`];
+    const w = wmo(p.code)[0];
+    if (w && w !== '—') parts.push(w);
+    if (isNum(p.tmax) && isNum(p.tmin)) parts.push(`${fmt(p.tmax, 0)}°/${fmt(p.tmin, 0)}°`);
+    let line = parts.join(' ');
+    if (isNum(p.pop)) line += ` · 강수 ${Math.round(p.pop)}%`;
+    return line;
+  }
+
   function sourceStamp(rec) {
     const parts = [];
     if (rec && rec.kmaIssued && rec.kmaIssued.label) {
@@ -346,7 +363,7 @@
   root.GolfForecastView = {
     daySummary, kmaSummary, metSummary, sourceStamp, dateLabel,
     renderForecastCard, renderDailyTable, renderHourly, renderCompare, daysBetween,
-    lightningRisk, isThunderSlot, metThunderHours
+    lightningRisk, isThunderSlot, metThunderHours, shareLine
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.GolfForecastView;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

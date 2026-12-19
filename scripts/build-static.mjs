@@ -110,7 +110,10 @@ function analyticsSnippet() {
   return parts.join('\n');
 }
 
-function headHtml({ title, description, canonical, jsonLd = null, extraHead = '', noindex = false }) {
+function headHtml({ title, description, canonical, jsonLd = null, extraHead = '', noindex = false, ogTitle = '', ogDescription = '' }) {
+  // 공유 미리보기(카톡·SNS) 문구는 코스 페이지에서 그날 예보 요약으로 바꿔 쓴다. 검색용 <title>·description 은 그대로 둔다.
+  const shareTitle = ogTitle || title;
+  const shareDesc = ogDescription || description;
   const verif = [];
   if (CONFIG.naverSiteVerification) verif.push(`<meta name="naver-site-verification" content="${esc(CONFIG.naverSiteVerification)}">`);
   if (CONFIG.googleSiteVerification) verif.push(`<meta name="google-site-verification" content="${esc(CONFIG.googleSiteVerification)}">`);
@@ -127,15 +130,15 @@ function headHtml({ title, description, canonical, jsonLd = null, extraHead = ''
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="${esc(SITE_NAME)}">
 <meta property="og:locale" content="ko_KR">
-<meta property="og:title" content="${esc(title)}">
-<meta property="og:description" content="${esc(description)}">
+<meta property="og:title" content="${esc(shareTitle)}">
+<meta property="og:description" content="${esc(shareDesc)}">
 <meta property="og:url" content="${esc(canonical)}">
 <meta property="og:image" content="${esc(OG_IMAGE)}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="${esc(title)}">
-<meta name="twitter:description" content="${esc(description)}">
+<meta name="twitter:title" content="${esc(shareTitle)}">
+<meta name="twitter:description" content="${esc(shareDesc)}">
 <meta name="twitter:image" content="${esc(OG_IMAGE)}">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/style.css">
@@ -590,6 +593,25 @@ function courseInlineScript() {
     if(GW.isFavorite(meta.id, curDate)) GW.removeFavorite(meta.id, curDate); else GW.addFavorite(meta.id, curDate);
     paintFav();
   });
+  // 동반자에게 공유: 모바일은 공유 창(navigator.share), 미지원 브라우저는 링크+요약 복사
+  var shareBtn = document.getElementById('shareBtn');
+  function shareLabel(t){ if(!shareBtn) return; var o = shareBtn.getAttribute('data-label') || shareBtn.textContent; shareBtn.setAttribute('data-label', o); shareBtn.textContent = t; setTimeout(function(){ shareBtn.textContent = o; }, 2200); }
+  function copyText(t){
+    if(navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t);
+    return new Promise(function(ok, no){ try{ var ta=document.createElement('textarea'); ta.value=t; ta.setAttribute('readonly',''); ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); var r=document.execCommand('copy'); document.body.removeChild(ta); r?ok():no(); }catch(e){ no(e); } });
+  }
+  if(shareBtn) shareBtn.addEventListener('click', function(){
+    var url = location.origin + location.pathname + (curDate !== meta.today ? '?date=' + curDate : '');
+    var day = (rec.days||[]).filter(function(x){ return x.date===curDate; })[0];
+    var line = (day && V.shareLine) ? V.shareLine(day) : curDate;
+    var title = meta.name + ' 라운딩 날씨';
+    var text = meta.name + ' ' + line + ' (골프날씨 · 자료: 기상청·MET)';
+    if(navigator.share){
+      navigator.share({ title: title, text: text, url: url }).catch(function(){});
+      return;
+    }
+    copyText(text + '\\n' + url).then(function(){ shareLabel('✓ 링크를 복사했습니다'); }, function(){ shareLabel('복사하지 못했습니다 — 주소창을 복사해 주세요'); });
+  });
   if(dateSel) dateSel.addEventListener('change', function(){ if(dateSel.value) render(dateSel.value, true); });
   if(dailyWrap) dailyWrap.addEventListener('click', function(e){ var tr = e.target.closest ? e.target.closest('tr[data-date]') : null; if(tr) render(tr.getAttribute('data-date'), true); });
   var qd = new URLSearchParams(location.search).get('date');
@@ -628,6 +650,13 @@ function renderCourse(course, rec, forecast, todayStr) {
     lat: course.lat, lon: course.lon, today: todayStr, defaultDate
   };
 
+  // 공유 미리보기 문구: 오늘·내일 예보 한 줄(출처 예보 수치 그대로) + 출처·발표 시각
+  const shareDays = days.filter(d => d.date >= todayStr);
+  const lineToday = shareDays[0] && shareDays[0].date === todayStr ? View.shareLine(shareDays[0]) : '';
+  const lineNext = shareDays.find(d => d.date === addDaysStr(todayStr, 1));
+  const stampTxt = [rec.kmaIssued && rec.kmaIssued.label ? `기상청 ${rec.kmaIssued.label} 발표` : '', rec.metLabel ? `MET ${rec.metLabel} 발표` : ''].filter(Boolean).join(' · ');
+  const ogTitle = lineToday ? `${course.name} 날씨 · 오늘 ${lineToday}` : `${course.name} 날씨 · 10일 예보`;
+  const ogDescription = [lineNext ? `내일 ${View.shareLine(lineNext)}` : '', '시간대별 기온·바람·강수 10일 예보', `자료: 기상청 단기예보·노르웨이 MET${stampTxt ? ` (${stampTxt})` : ''}`].filter(Boolean).join(' · ');
   const diningSection = renderDiningSection(course, DINING.byCourse[course.id], DINING.inquiryUrl, esc);
   const diningHtml = diningSection ? `  ${diningSection}\n` : '';   // 데이터가 없으면 페이지 HTML 을 바꾸지 않는다
   const minD = days.length ? days[0].date : defaultDate;
@@ -643,6 +672,7 @@ ${siteHeader(zone.slug)}
     <div class="stamp">자료 기준시각: ${View.sourceStamp(rec)} <span class="sep">·</span> 3시간마다 자동 갱신</div>
     <div class="head-actions">
       <button type="button" class="favbtn" id="favBtn" aria-pressed="false">☆ 즐겨찾기</button>
+      <button type="button" class="favbtn sharebtn" id="shareBtn">📤 동반자에게 공유</button>
       <label class="date-pick">날짜 <input type="date" id="dateSel" value="${defaultDate}" min="${minD}" max="${maxD}"></label>
     </div>
   </header>
@@ -671,7 +701,7 @@ ${attributionFooter(forecast)}
 </body>
 </html>`;
 
-  return headHtml({ title, description, canonical, jsonLd }) + `<body class="page-course">\n${body}`;
+  return headHtml({ title, description, canonical, jsonLd, ogTitle, ogDescription }) + `<body class="page-course">\n${body}`;
 }
 
 /* ── 404 · robots · sitemap · _headers ─────────────────── */
@@ -841,6 +871,13 @@ async function main() {
   const allLocSet = new Set([...sitemapAll.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]));
   for (const m of sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)) {
     if (!allLocSet.has(m[1])) problems.push(`sitemap.xml URL 이 sitemap-all.xml 에 없음: ${m[1]}`);
+  }
+  // 모든 페이지의 인라인 스크립트(type 없는 <script>)는 문법 오류가 없어야 한다(문자열 이스케이프 실수로 페이지 기능이 통째로 멈추는 것 방지)
+  for (const f of allFiles.filter(x => x.endsWith('.html'))) {
+    const txt = await fs.readFile(f, 'utf8');
+    for (const m of txt.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+      try { new Function(m[1]); } catch (e) { problems.push(`${path.relative(DIST, f)}: 인라인 스크립트 문법 오류 — ${e.message}`); break; }
+    }
   }
   // 164개 일반 HTML 에는 noindex 가 없어야 한다(404 만 noindex)
   for (const f of htmlFiles) {
