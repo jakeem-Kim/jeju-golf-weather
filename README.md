@@ -25,7 +25,10 @@ scripts/
   test-legacy-redirect.mjs     legacy-redirect/ 매핑·폴백 자동 테스트
   test-lightning.mjs           낙뢰 위험 3케이스 자동 테스트 (기상청+MET thunder / 미제공 확인 불가 / MET 전용)
   test-search.mjs              홈 골프장 검색(정규화·순위·초성·여러 단어·전체 코스 자기 이름 1순위) 테스트
+  test-dining.mjs              주변 식당 데이터 검증·광고 분리 표시·이동 페이지·샘플 빌드 테스트
+  lib/dining.mjs               주변 식당 검증·코스 페이지 섹션·/go/ 이동 페이지 생성
   lib/fixture.mjs              검증용 고정 샘플 예보 (네트워크·키 없이 빌드 시험)
+content/dining.json            코스별 주변 식당(아침·점심·저녁) 데이터 — 비어 있으면 식당 섹션 없음
 legacy-redirect/               옛 GitHub Pages URL → golfnalssi.com 리다이렉트 껍데기 + 적용 안내
                                (저장소 루트의 index.html·detail.html·verthill-yeongjong.html·legacy-redirect.js 에 적용됨,
                                 test-legacy-redirect.mjs 가 루트 사본과 원본이 같은지 검사)
@@ -117,3 +120,44 @@ node scripts/test-lightning.mjs
 # 낙뢰 3케이스: (a) 기상청+MET thunder → 높음 (b) 기상청+MET 없음 → 확인 불가(낮음 0건) (c) MET 전용 → 정상
 test -f dist/index.html && test -f dist/sudogwon/index.html && test -f dist/courses/ariji/index.html
 ```
+
+## 주변 식당 데이터 (`content/dining.json`)
+
+코스 페이지의 '주변 식당 — 아침·점심·저녁' 섹션 데이터입니다. `courses`가 비어 있으면 섹션이 나오지 않습니다.
+
+```json
+{
+  "version": 1,
+  "inquiryUrl": "",
+  "courses": {
+    "skyhill": [
+      {
+        "id": "haejang-a",
+        "name": "해장국집 A",
+        "meal": ["breakfast"],
+        "driveMin": 8,
+        "mapUrl": "https://map.naver.com/p/entry/place/...",
+        "tel": "064-123-4567",
+        "note": "새벽 5시 영업",
+        "sources": ["https://map.naver.com/p/entry/place/..."],
+        "verifiedAt": "2026-12-19",
+        "sponsored": false
+      }
+    ]
+  }
+}
+```
+
+- `meal`: `breakfast` / `lunch` / `dinner` 중 하나 이상
+- `driveMin`: 차로 걸리는 분(0~120)
+- `mapUrl`·`sources`: https 주소. `sources`에는 확인한 출처를 하나 이상 넣습니다.
+- `verifiedAt`: 정보를 확인한 날입니다. 60일이 지나면 빌드 때 경고가 나옵니다.
+- 광고: `"sponsored": true`와 `"sponsorUntil": "YYYY-MM-DD"`를 함께 넣습니다.
+  - 광고 항목은 화면에서 별도 상자에 `광고` 표시로 나오고, 무료 큐레이션 목록에는 섞이지 않습니다.
+  - 시간대별 광고는 1곳만 허용합니다(중복 시 빌드 실패).
+  - 기간이 끝나면 자동으로 노출되지 않습니다.
+- 금지: 사진·평점·리뷰 필드(`photo`, `image`, `rating`, `review` 등)가 있으면 빌드가 실패합니다. 남의 콘텐츠는 허락 없이 싣지 않습니다.
+- 클릭 집계: 식당 링크는 `/go/{코스}/{식당}/map/`·`/tel/` 이동 페이지를 거쳐 나갑니다. 이 페이지 방문 수가 방문 통계에 지도·전화 클릭으로 잡힙니다. 이동 페이지는 `noindex`이고 `robots.txt`에서도 막혀 있습니다.
+- `inquiryUrl`: 입점·제휴 문의 주소(https 또는 mailto)입니다. 비워 두면 문의 링크가 나오지 않습니다.
+- 확인: `node scripts/test-dining.mjs`
+

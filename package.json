@@ -14,6 +14,7 @@
     "test:legacy": "node scripts/test-legacy-redirect.mjs",
     "test:lightning": "node scripts/test-lightning.mjs",
     "test:kma-key": "node scripts/test-kma-key.mjs",
-    "test:search": "node scripts/test-search.mjs"
+    "test:search": "node scripts/test-search.mjs",
+    "test:dining": "node scripts/test-dining.mjs"
   }
 }
