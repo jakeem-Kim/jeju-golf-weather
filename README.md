@@ -26,6 +26,7 @@ scripts/
   test-lightning.mjs           낙뢰 위험 3케이스 자동 테스트 (기상청+MET thunder / 미제공 확인 불가 / MET 전용)
   test-search.mjs              홈 골프장 검색(정규화·순위·초성·여러 단어·전체 코스 자기 이름 1순위) 테스트
   test-dining.mjs              주변 식당 데이터 검증·광고 분리 표시·이동 페이지·샘플 빌드 테스트
+  test-share.mjs               공유 미리보기(og 태그)·공유 요약 한 줄·공유 버튼 테스트(빌드 후 실행)
   lib/dining.mjs               주변 식당 검증·코스 페이지 섹션·/go/ 이동 페이지 생성
   lib/fixture.mjs              검증용 고정 샘플 예보 (네트워크·키 없이 빌드 시험)
 content/dining.json            코스별 주변 식당(아침·점심·저녁) 데이터 — 비어 있으면 식당 섹션 없음
