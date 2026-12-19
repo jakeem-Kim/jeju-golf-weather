@@ -14,6 +14,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildFixtureForecast, kstToday } from './lib/fixture.mjs';
+import { validateDining, renderDiningSection, buildGoPages } from './lib/dining.mjs';
 
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -27,6 +28,12 @@ const { GOLF_COURSES, ZONE_ORDER, ZONE_SLUGS, ZONE_COLOR, fmt, wmo, weekday, PLA
 const CONFIG = JSON.parse(await fs.readFile(path.join(ROOT, 'site.config.json'), 'utf8'));
 const SITE = String(CONFIG.siteUrl || 'https://golfnalssi.com').replace(/\/+$/, '');
 const SITE_NAME = CONFIG.siteName || '골프날씨';
+// 코스별 주변 식당(content/dining.json). 파일이 없으면 빈 데이터로 본다.
+const DINING_FILE = process.env.DINING_FILE ? path.resolve(process.env.DINING_FILE) : path.join(ROOT, 'content', 'dining.json');   // 테스트용 경로 덮어쓰기
+const DINING_RAW = await fs.readFile(DINING_FILE, 'utf8')
+  .then(t => JSON.parse(t))
+  .catch(e => (e && e.code === 'ENOENT' ? { version: 1, courses: {} } : { __parseError: String(e && e.message || e) }));
+let DINING = { byCourse: {}, inquiryUrl: '', problems: [], warnings: [], total: 0 };
 const OG_IMAGE = `${SITE}/assets/og-cover.png`;
 
 const pad2 = n => String(n).padStart(2, '0');
@@ -621,6 +628,8 @@ function renderCourse(course, rec, forecast, todayStr) {
     lat: course.lat, lon: course.lon, today: todayStr, defaultDate
   };
 
+  const diningSection = renderDiningSection(course, DINING.byCourse[course.id], DINING.inquiryUrl, esc);
+  const diningHtml = diningSection ? `  ${diningSection}\n` : '';   // 데이터가 없으면 페이지 HTML 을 바꾸지 않는다
   const minD = days.length ? days[0].date : defaultDate;
   const maxD = days.length ? days[days.length - 1].date : defaultDate;
 
@@ -643,7 +652,7 @@ ${siteHeader(zone.slug)}
     <div class="tbl-scroll" id="daily-wrap">${dailyHtml}</div>
     <p class="hint">오늘~3일은 기상청 단기예보(강수확률 포함), 4일 이후는 노르웨이 MET 예보(6시간 구간)입니다. 표의 날짜 행을 누르면 그 날짜 예보로 바뀝니다. 기상청 단기예보는 뇌우·낙뢰 정보를 제공하지 않아, 낙뢰 위험은 같은 날짜·시간대의 MET 뇌우 신호가 있으면 ‘높음’, 없으면 ‘확인 불가’로 표시합니다.</p>
   </section>
-  <section class="panel-block faq" aria-labelledby="faq-h">
+${diningHtml}  <section class="panel-block faq" aria-labelledby="faq-h">
     <h2 id="faq-h" class="section-h">자주 묻는 질문</h2>
     ${faq.map((x, i) => `<details${i === 0 ? ' open' : ''}><summary>${esc(x.q)}</summary><p>${esc(x.a)}</p></details>`).join('\n    ')}
   </section>
@@ -723,6 +732,10 @@ async function main() {
   const todayStr = kstToday(now);
   const buildIso = now.toISOString();
 
+  DINING = DINING_RAW && DINING_RAW.__parseError
+    ? { byCourse: {}, inquiryUrl: '', problems: [`content/dining.json 읽기 실패: ${DINING_RAW.__parseError}`], warnings: [], total: 0 }
+    : validateDining(DINING_RAW, GOLF_COURSES.map(c => c.id), todayStr);
+
   const records = {};
   for (const c of GOLF_COURSES) records[c.id] = normalizeRecord(c, forecast.courses ? forecast.courses[c.id] : null, forecast);
 
@@ -752,6 +765,10 @@ async function main() {
     }));
   }
 
+  // 주변 식당 클릭 집계용 이동 페이지(/go/{코스}/{식당}/{map|tel}/) — 방문 통계에 클릭으로 잡힘
+  const goPages = buildGoPages(DINING.byCourse, esc);
+  for (const g of goPages) await writeDist(g.rel, g.html);
+
   // 클라이언트용 요약 JSON (홈 즐겨찾기 카드)
   const summary = { generatedAt: forecast.generatedAt || buildIso, today: todayStr, fixture: !!forecast.fixture, courses: {} };
   for (const c of GOLF_COURSES) {
@@ -773,7 +790,7 @@ async function main() {
   await writeDist('data/summary.json', JSON.stringify(summary));
 
   // robots · sitemap · 404 · _headers
-  await writeDist('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
+  await writeDist('robots.txt', `User-agent: *\nAllow: /\nDisallow: /go/\n\nSitemap: ${SITE}/sitemap.xml\n`);
   const sitemap = buildSitemap(buildIso);
   const sitemapAll = buildAllSitemap(buildIso, GOLF_COURSES);
   await writeDist('sitemap.xml', sitemap);
@@ -793,7 +810,8 @@ async function main() {
 
   // ── 자체 검증 ──
   const allFiles = await walkFiles(DIST);
-  const htmlFiles = allFiles.filter(f => f.endsWith('.html'));
+  const goDir = path.join(DIST, 'go') + path.sep;
+  const htmlFiles = allFiles.filter(f => f.endsWith('.html') && !f.startsWith(goDir));
   const sitemapLocs = (sitemap.match(/<loc>/g) || []).length;
   const sitemapAllLocs = (sitemapAll.match(/<loc>/g) || []).length;
   const forbidden = [
@@ -845,6 +863,8 @@ async function main() {
       if (s.lightning.level === 'unknown') unknownRiskDays++;
     }
   }
+  if (DINING.problems.length) problems.push('주변 식당 데이터(content/dining.json) 오류:\n  ' + DINING.problems.join('\n  '));
+  if (goPages.length !== allFiles.filter(f => f.startsWith(goDir) && f.endsWith('.html')).length) problems.push('이동 페이지(/go/) 수 불일치');
   if (kmaLowRiskDays) problems.push(`기상청 구간에 낙뢰 위험 '낮음'이 ${kmaLowRiskDays}건 있음(0건이어야 함)`);
   if (leaks.length) problems.push('금지 문자열 발견:\n  ' + leaks.join('\n  '));
 
@@ -853,6 +873,8 @@ async function main() {
   const htmlTotal = allFiles.filter(f => f.endsWith('.html')).length;
   console.log(`[빌드] 총 파일 ${allFiles.length}개 · HTML ${htmlTotal}개(404 포함) · fixture=${!!forecast.fixture} · today=${todayStr}`);
   console.log(`[고지] KMA 데이터 있는 코스 ${kmaCourseCount}/${GOLF_COURSES.length}${kmaCourseCount === 0 ? ` → 홈에 임시 고지 자동 표시("${KMA_NOTICE_TEXT}")` : ' → 홈 임시 고지 없음'}`);
+  console.log(`[식당] 코스 ${Object.keys(DINING.byCourse).length}곳 · 식당 ${DINING.total}곳 · 이동 페이지 ${goPages.length}장${DINING.warnings.length ? ` · 경고 ${DINING.warnings.length}건` : ''}`);
+  for (const w of DINING.warnings) console.warn(`[식당 경고] ${w}`);
   console.log(`[낙뢰] 일별 ${allRiskDays}건 중 기상청 구간 ${kmaRiskDays}건(낮음 ${kmaLowRiskDays}건) · 높음 ${thunderRiskDays} · 확인 불가 ${unknownRiskDays} · MET 전용 낮음 ${metLowRiskDays}`);
   if (problems.length) {
     console.error('[검증 실패]\n - ' + problems.join('\n - '));
