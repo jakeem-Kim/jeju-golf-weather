@@ -725,7 +725,7 @@ function buildSitemap(lastmod) {
   return sitemapXml(lastmod, urls);
 }
 
-/* 2단계 확장용 sitemap-all.xml — 홈 1 + 권역 6 + 코스 전체(157) = 164 URL */
+/* 2단계 확장용 sitemap-all.xml — 홈 1 + 권역 6 + 코스 전체 = 1 + 6 + 코스 수 URL */
 function buildAllSitemap(lastmod, courses) {
   const urls = [];
   urls.push({ loc: `${SITE}/`, priority: '1.0', changefreq: 'hourly' });

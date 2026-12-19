@@ -40,6 +40,7 @@ const GOLF_COURSES = [
   { id:"ipo",       name:"이포CC",            zone:"수도권", region:"경기 여주", addr:"여주시 금사면", lat:37.34, lon:127.56 },
   { id:"sagewoody", name:"세이지우드 여주",   zone:"수도권", region:"경기 여주", addr:"여주시 강천면", lat:37.32, lon:127.68 },
   { id:"benest",    name:"안성베네스트GC",    zone:"수도권", region:"경기 안성", addr:"안성시 공도읍", lat:37.01, lon:127.19 },
+  { id:"anyang",    name:"안양CC",            zone:"수도권", region:"경기 군포", addr:"군포시 군포로 364", lat:37.34, lon:126.94 },
   { id:"maestro",   name:"마에스트로CC",      zone:"수도권", region:"경기 안성", addr:"안성시 원곡면", lat:37.06, lon:127.14 },
   { id:"pinecreek", name:"파인크리크CC",      zone:"수도권", region:"경기 안성", addr:"안성시 미양면", lat:37.02, lon:127.29 },
   { id:"anseongq",  name:"안성큐CC",          zone:"수도권", region:"경기 안성", addr:"안성시 일죽면", lat:37.10, lon:127.56 },
