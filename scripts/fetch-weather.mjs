@@ -155,26 +155,31 @@ export function diagnoseKmaBody(bodyText, key) {
     const m = body.match(new RegExp(`<${name}>\\s*([^<]*?)\\s*</${name}>`, 'i'));
     return m ? m[1].trim() : '';
   };
+  // errMsg·returnAuthMsg 중 어느 쪽에 오류 코드명(예: SERVICE_KEY_IS_NOT_REGISTERED_ERROR)이 오는지는
+  // 응답마다 달라, 후보를 모두 모은 뒤 의미 없는 'SERVICE ERROR'를 빼고 안내가 있는 쪽을 고른다.
   let code = tag('returnReasonCode') || tag('resultCode');
-  let message = tag('returnAuthMsg') || tag('errMsg') || tag('resultMsg');
-  if (!code || !message) {
+  let msgs = [tag('returnAuthMsg'), tag('errMsg'), tag('resultMsg')];
+  if (!code || !msgs.some(Boolean)) {
     try {
       const j = JSON.parse(body);
       const gw = j && j.OpenAPI_ServiceResponse && j.OpenAPI_ServiceResponse.cmmMsgHeader;
       const kmaHeader = j && j.response && j.response.header;
       if (gw) {
         if (!code) code = String(gw.returnReasonCode || '').trim();
-        if (!message) message = String(gw.errMsg || gw.returnAuthMsg || '').trim();
+        if (!msgs.some(Boolean)) msgs = [gw.errMsg, gw.returnAuthMsg];
       } else if (kmaHeader) {
         if (!code) code = String(kmaHeader.resultCode || '').trim();
-        if (!message) message = String(kmaHeader.resultMsg || '').trim();
+        if (!msgs.some(Boolean)) msgs = [kmaHeader.resultMsg];
       }
     } catch { /* JSON 아님 */ }
   }
+  msgs = [...new Set(msgs.map(m => String(m == null ? '' : m).trim()).filter(m => m && !/^SERVICE[ _]ERROR$/i.test(m)))];
+  const hinted = msgs.find(m => KMA_ERROR_HINTS[m]);
+  let message = hinted || msgs[0] || '';
   if (!code && !message) {
     message = body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || '(본문 없음)';
   }
-  const hint = KMA_ERROR_HINTS[message] || KMA_ERROR_HINTS[code] || '';
+  const hint = (hinted && KMA_ERROR_HINTS[hinted]) || KMA_ERROR_HINTS[code] || '';
   return { code, message: message.slice(0, 120), hint };
 }
 

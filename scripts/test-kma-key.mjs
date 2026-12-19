@@ -119,6 +119,14 @@ const serviceKeyOf = url => (String(url).match(/serviceKey=([^&]*)/) || [])[1] |
   check('JSON cmmMsgHeader(긴 메시지): code 는 잘리지 않고 "30"', dl.code, '30');
   check('JSON cmmMsgHeader(긴 메시지): 힌트는 코드 30으로 매칭', dl.hint.includes('등록되지 않은 인증키'), true);
 
+  // errMsg 가 일반 문구 'SERVICE ERROR' 이고 오류 코드명이 returnAuthMsg 에 있는 JSON 응답
+  const jsonGeneric = JSON.stringify({ OpenAPI_ServiceResponse: { cmmMsgHeader: { errMsg: 'SERVICE ERROR', returnAuthMsg: 'BLACKLIST_IP_ACCESS_ERROR', returnReasonCode: '29' } } });
+  const dg = diagnoseKmaBody(jsonGeneric, DEC);
+  check("JSON cmmMsgHeader('SERVICE ERROR'): message 는 returnAuthMsg 의 코드명", dg.message, 'BLACKLIST_IP_ACCESS_ERROR');
+  check("JSON cmmMsgHeader('SERVICE ERROR'): hint 매칭(차단된 IP)", dg.hint.includes('차단된 IP'), true);
+  const jsonGenericNoCode = JSON.stringify({ OpenAPI_ServiceResponse: { cmmMsgHeader: { errMsg: 'SERVICE ERROR', returnAuthMsg: 'SERVICE_KEY_IS_NOT_REGISTERED_ERROR' } } });
+  check("JSON cmmMsgHeader('SERVICE ERROR', 코드 없음): hint 매칭(등록되지 않은 인증키)", diagnoseKmaBody(jsonGenericNoCode, DEC).hint.includes('등록되지 않은 인증키'), true);
+
   // 기존 XML 게이트웨이 오류도 유지
   const xml403 = '<?xml version="1.0" encoding="UTF-8"?><OpenAPI_ServiceResponse><cmmMsgHeader>'
     + '<errMsg>SERVICE ERROR</errMsg><returnAuthMsg>SERVICE_KEY_IS_NOT_REGISTERED_ERROR</returnAuthMsg>'
