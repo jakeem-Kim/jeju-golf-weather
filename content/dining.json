@@ -217,6 +217,40 @@
     ],
     "foresthill": [
       {
+        "id": "cheorwon-haejang",
+        "name": "철원양평해장국",
+        "meal": [
+          "breakfast"
+        ],
+        "driveMin": 12,
+        "mapUrl": "https://place.map.kakao.com/1555409243",
+        "tel": "031-531-9626",
+        "hours": "05:30~14:00",
+        "closed": "월요일",
+        "note": "해장국·내장탕",
+        "sources": [
+          "https://place.map.kakao.com/1555409243"
+        ],
+        "verifiedAt": "2026-12-19",
+        "sponsored": false
+      },
+      {
+        "id": "bangil-unak",
+        "name": "방일해장국 운악점",
+        "meal": [
+          "breakfast"
+        ],
+        "driveMin": 10,
+        "mapUrl": "https://place.map.kakao.com/15422779",
+        "tel": "031-531-8807",
+        "note": "해장국 · 새벽 영업(일요일·마감 시각 방문 전 확인)",
+        "sources": [
+          "https://place.map.kakao.com/15422779"
+        ],
+        "verifiedAt": "2026-12-19",
+        "sponsored": false
+      },
+      {
         "id": "myeongdeok-jatnamu",
         "name": "명덕잣나무집",
         "meal": [
