@@ -101,6 +101,14 @@ check('README: GitHub Pages 301 미지원 명시', /서버측 301 리다이렉�
 check('README: Cloudflare _redirects 쿼리 미지원 명시', /쿼리 파라미터별 매칭을 지원하지 않음/.test(readme), true);
 check('_redirects 예시 파일 존재', await fs.access(path.join(DIR, '_redirects.cloudflare.example')).then(() => true).catch(() => false), true);
 
+/* 10) 저장소 루트(옛 GitHub Pages 배포 위치)에 적용된 껍데기가 legacy-redirect/ 원본과 같은지 */
+for (const f of ['index.html', 'detail.html', 'verthill-yeongjong.html', 'legacy-redirect.js']) {
+  const src = await fs.readFile(path.join(DIR, f), 'utf8');
+  const applied = await fs.readFile(path.join(ROOT, f), 'utf8').catch(() => null);
+  check(`루트 ${f} = legacy-redirect/${f}`, applied === src, true);
+}
+check('루트 courses.js 제거(옛 브라우저 호출·옛 키)', await fs.access(path.join(ROOT, 'courses.js')).then(() => false).catch(() => true), true);
+
 /* 결과 */
 for (const c of cases) {
   if (!c.ok) console.error(`  ✗ ${c.name}\n      실제: ${c.actual}\n      기대: ${c.expected}`);
