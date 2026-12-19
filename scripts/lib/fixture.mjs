@@ -6,7 +6,7 @@
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const Lib = require('../../courses.js');
+const Lib = require('../../assets/courses.js');
 const { GOLF_COURSES, PLAY_HOURS, kmaToWmo, metSymbolToWmo, kmaBaseDateTime, metKST } = Lib;
 
 const pad2 = n => String(n).padStart(2, '0');
@@ -107,7 +107,9 @@ export function buildFixtureForecast(now = new Date()) {
         const hours = {};
         let precipSum = 0, popMax = 0, windMax = 0;
         for (const h of PLAY_HOURS) {
-          const code = hourlyCode(plan, h, rng);
+          // 기상청 단기예보(kmaToWmo)는 뇌우(95+) 코드를 만들지 못하므로, fixture 의 KMA 시간대에는 뇌우 코드를 넣지 않는다.
+          const rawCode = hourlyCode(plan, h, rng);
+          const code = rawCode >= 95 ? 80 : rawCode;
           const temp = tempAt(plan, h);
           const pop = clamp(plan.pop + Math.round((rng() - 0.5) * 16), 0, 100);
           const pcp = code >= 61 ? r1(Math.max(0, (rng() * 2.2) * (plan.pop / 70))) : 0;
@@ -128,12 +130,12 @@ export function buildFixtureForecast(now = new Date()) {
       const slots = [];
       let precip = 0, windMax = 0, tmaxM = -99, tminM = 99;
       for (const h of metHours) {
-        const code = skyFamily(metPlan.code, rng);
+        const metCode = skyFamily(metPlan.code, rng);
         const temp = tempAt(metPlan, h);
-        const precipAmount = code >= 61 ? r1((span / 1) * Math.max(0, rng() * 0.9) * (metPlan.pop / 70)) : 0;
+        const precipAmount = metCode >= 61 ? r1((span / 1) * Math.max(0, rng() * 0.9) * (metPlan.pop / 70)) : 0;
         const wind = r1(clamp(metPlan.wind * (0.7 + 0.45 * Math.abs(Math.sin(h / 3))), 2, 40));
         precip += precipAmount; windMax = Math.max(windMax, wind); tmaxM = Math.max(tmaxM, temp); tminM = Math.min(tminM, temp);
-        slots.push({ hour: h, span, temp, rh: clamp(metPlan.rhBase + Math.round((rng() - 0.5) * 16), 20, 100), wind, wdir: metPlan.wdir + Math.round((rng() - 0.5) * 40), code, precip: precipAmount });
+        slots.push({ hour: h, span, temp, rh: clamp(metPlan.rhBase + Math.round((rng() - 0.5) * 16), 20, 100), wind, wdir: metPlan.wdir + Math.round((rng() - 0.5) * 40), code: metCode, symbol: metCode >= 95 ? 'rainandthunder' : null, precip: precipAmount });
       }
       const repSlot = slots.find(s => s.hour <= 13 && s.hour + s.span > 13) || slots[0];
       day.met = {

@@ -11,20 +11,31 @@
 ## 구조
 
 ```
-courses.js                     코스 157곳 데이터 + 순수 유틸 (키·외부 API 호출 없음, 브라우저/Node 공용)
+index.html / detail.html / verthill-yeongjong.html / courses.js
+                               기존 GitHub Pages 라이브 파일 — 1차 PR에서는 main 원본 그대로 보존(무중단). 2차 PR에서 리다이렉트로 교체
 site.config.json               도메인·사이트명·분석(GoatCounter/Cloudflare)·검색엔진 소유확인 설정
 assets/
-  style.css                    공통 스타일
+  courses.js                   코스 157곳 데이터 + 순수 유틸 (키·외부 API 호출 없음, 브라우저/Node 공용)
   forecast-view.js             예보 카드·10일 표 렌더러 (빌드와 브라우저 날짜 전환 공용)
+  style.css                    공통 스타일
   og-cover.png / favicon.svg   OG 이미지(1200×630) · 파비콘
 scripts/
   fetch-weather.mjs            KMA 145격자 + MET 156좌표 수집 → data/forecast.json · data/courses/*.json
   build-static.mjs             dist/ 생성 (홈·권역 6·코스 157 = 164 HTML, sitemap.xml·sitemap-all.xml, robots, 404, _headers)
   test-legacy-redirect.mjs     legacy-redirect/ 매핑·폴백 자동 테스트
+  test-lightning.mjs           낙뢰 위험 3케이스 자동 테스트 (기상청+MET thunder / 미제공 확인 불가 / MET 전용)
   lib/fixture.mjs              검증용 고정 샘플 예보 (네트워크·키 없이 빌드 시험)
 legacy-redirect/               옛 GitHub Pages URL → golfnalssi.com 리다이렉트 껍데기 + 적용 안내
 .github/workflows/update-and-deploy.yml   cron(3시간) 수집 → 빌드 → Cloudflare Pages 배포
 ```
+
+### 낙뢰 위험 표시 규칙
+
+- 기상청 단기예보는 뇌우·낙뢰 항목을 제공하지 않으므로(`kmaToWmo` 는 95+ 코드를 만들지 않음), 오늘~3일 기상청 구간을 "낮음"으로 단정하지 않습니다.
+- 같은 날짜·시간대의 MET 예보에 `thunder` 기호(symbol) 또는 뇌우 코드(≥95)가 있으면 → **높음**.
+- MET 뇌우 신호가 없으면 → **확인 불가** ("기상청 단기예보 미제공 · MET 뇌우 신호 없음"). MET 자료가 없으면 "MET 자료 없음".
+- 4일 이후 MET 전용 구간은 MET 뇌우 코드 여부에 따라 **높음 / 낮음**.
+- 상세 카드 · 10일 표 · 시간대별 표 · 출처 비교 · FAQ 가 모두 같은 `assets/forecast-view.js`의 `lightningRisk()` 판단을 사용합니다.
 
 ## 로컬 실행
 
@@ -66,9 +77,9 @@ python3 -m http.server 8080 -d dist
 - `goatCounterCode`: 새 중립 코드(예: `golfnalssi`)를 넣으면 GoatCounter 스크립트가 pages에 자동 삽입됩니다. **비어 있으면 분석 스크립트 없음** (기본값 비움 — 옛 개인 코드는 제거됨)
 - `cloudflareWebAnalyticsToken`: Cloudflare Web Analytics 토큰을 넣으면 자동 삽입(선택)
 - `naverSiteVerification` / `googleSiteVerification`: 값이 있으면 정적 `<head>`에 소유확인 메타 삽입
-- `sitemapPriorityCourseSlugs`: 초기 `sitemap.xml` 에 먼저 넣을 인기 코스 id(슬러그) 20개. `courses.js` 에 없는 id·중복이 있으면 빌드가 실패합니다. 현재 6개 권역에서 골고루 선정(수도권 5 · 강원 3 · 충청 3 · 영남 3 · 호남 2 · 제주 4):
+- `sitemapPriorityCourseSlugs`: 초기 `sitemap.xml` 에 먼저 넣을 인기 코스 id(슬러그) 20개. `assets/courses.js` 에 없는 id·중복이 있으면 빌드가 실패합니다. 현재 6개 권역에서 골고루 선정(수도권 5 · 강원 3 · 충청 3 · 영남 3 · 호남 2 · 제주 4):
   `bbcheongna`, `club72`, `verthill`, `blackstonei`, `riviera`, `phoenix`, `alpensia`, `highone`, `woojung`, `anantijoongang`, `rainbow`, `busan`, `dongrae`, `tongdo`, `mudeung`, `jeonju`, `ninebridge`, `pinx`, `skyhill`, `haevichi`
-  (지점 안내: `courses.js` 에 실제로 있는 구장만 선택했습니다 — 예시로 들었던 사이프러스·파인비치·용평은 목록에 없어 제외)
+  (지점 안내: `assets/courses.js` 에 실제로 있는 구장만 선택했습니다 — 예시로 들었던 사이프러스·파인비치·용평은 목록에 없어 제외)
 
 ## GitHub Secrets (저장소 Settings → Secrets and variables → Actions)
 
@@ -96,8 +107,10 @@ GitHub Pages 는 클라이언트 리다이렉트(canonical + meta refresh + JS r
 
 ```bash
 node scripts/build-static.mjs
-# 빌드 스크립트가 자체 검증: HTML 164장(+404) · sitemap.xml 27 URL · sitemap-all.xml 164 URL · 164개 HTML noindex 없음 · dist 내 금지 문자열/키 없음
+# 빌드 스크립트가 자체 검증: HTML 164장(+404) · sitemap.xml 27 URL · sitemap-all.xml 164 URL · 164개 HTML noindex 없음 · dist 내 금지 문자열/키 없음 · 기상청 구간 낙뢰 '낮음' 0건
 node scripts/test-legacy-redirect.mjs
 # legacy-redirect 매핑 테스트: 홈·verthill·대표 detail 케이스·미매칭 폴백·157개 코스 1:1 매핑
+node scripts/test-lightning.mjs
+# 낙뢰 3케이스: (a) 기상청+MET thunder → 높음 (b) 기상청+MET 없음 → 확인 불가(낮음 0건) (c) MET 전용 → 정상
 test -f dist/index.html && test -f dist/sudogwon/index.html && test -f dist/courses/ariji/index.html
 ```

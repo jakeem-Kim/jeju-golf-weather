@@ -32,7 +32,7 @@ import { buildFixtureForecast, kstToday, addDays } from './lib/fixture.mjs';
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
-const Lib = require(path.join(ROOT, 'courses.js'));
+const Lib = require(path.join(ROOT, 'assets', 'courses.js'));
 const { GOLF_COURSES, dfsXY, kmaToWmo, metSymbolToWmo, metKST, kmaBaseDateTime } = Lib;
 
 const DATA_DIR = path.join(ROOT, 'data');
@@ -418,7 +418,7 @@ function buildCourseRecord(course, now, todayStr, gridRec, metRec) {
         daily: metDailyFromSlots(sorted),
         slots: sorted.map(s => ({
           hour: s.hour, span: s.span, temp: s.temp, rh: s.rh, wind: s.wind,
-          wdir: s.wdir, code: s.code, precip: s.precip
+          wdir: s.wdir, symbol: s.symbol || null, code: s.code, precip: s.precip
         }))
       };
     }

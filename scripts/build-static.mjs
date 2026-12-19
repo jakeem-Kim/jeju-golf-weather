@@ -2,7 +2,7 @@
 /**
  * 골프날씨 정적 사이트 생성기 — Node 20+ · 외부 패키지 0개
  *
- * 입력: courses.js(코스 157곳) · site.config.json · data/forecast.json
+ * 입력: assets/courses.js(코스 157곳) · site.config.json · data/forecast.json
  *       (data/forecast.json 이 없으면 검증용 fixture 로 빌드 — fixture=true 로 표시)
  * 출력: dist/  (홈 1 + 권역 허브 6 + 코스 157 = 164 HTML, sitemap.xml(우선 색인),
  *              sitemap-all.xml(전체 164 URL), robots.txt, 404, _headers, data/*.json)
@@ -20,7 +20,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const DIST = path.join(ROOT, 'dist');
 
-const Lib = require(path.join(ROOT, 'courses.js'));          // globalThis.GolfWeatherLib 도 설정됨
+const Lib = require(path.join(ROOT, 'assets', 'courses.js'));          // globalThis.GolfWeatherLib 도 설정됨
 const View = require(path.join(ROOT, 'assets', 'forecast-view.js'));
 const { GOLF_COURSES, ZONE_ORDER, ZONE_SLUGS, ZONE_COLOR, fmt, wmo, weekday, PLAY_HOURS } = Lib;
 
@@ -431,7 +431,7 @@ function withTopic(str) {
   return s + '은';
 }
 
-function buildCourseFaq(course, rec, todayStr) {
+export function buildCourseFaq(course, rec, todayStr) {
   const days = rec.days || [];
   const todayDay = days.find(d => d.date === todayStr) || days.find(d => d.date >= todayStr) || days[0] || null;
   const s0 = todayDay ? View.daySummary(todayDay) : null;
@@ -440,12 +440,12 @@ function buildCourseFaq(course, rec, todayStr) {
 
   if (p0) {
     const [dsc] = wmo(p0.code);
-    const risk = Lib.capeRisk(null, p0.hasThunder);
+    const risk = (s0 && s0.lightning) || Lib.capeRisk(null, p0.hasThunder);
     const when = p0.tempHour != null ? `${pad2(p0.tempHour)}시 무렵` : '대표 시각';
     const popTxt = p0.pop != null ? `${fmt(p0.pop, 0)}%` : '정보 없음';
     qa.push({
       q: `${course.name} 오늘 날씨는?`,
-      a: `${todayDay.date.replace(/-/g, '.')}(${weekday(todayDay.date)}) ${withTopic(course.name)} ${dsc}이며 낙뢰 위험은 ${risk.tag}입니다. 낮 최고 ${fmt(p0.tmax, 0)}°C·최저 ${fmt(p0.tmin, 0)}°C, ${when} ${fmt(p0.temp, 0)}°C, 최대 강수확률 ${popTxt}(예상 강수량 ${fmt(p0.precip, 1)}mm), 최대 풍속 ${fmt(p0.wind, 0)}km/h로 예보됩니다. (${p0.sourceLabel} 기준)`
+      a: `${todayDay.date.replace(/-/g, '.')}(${weekday(todayDay.date)}) ${withTopic(course.name)} ${dsc}이며 낙뢰 위험은 ${risk.tag}(${risk.txt})입니다. 낮 최고 ${fmt(p0.tmax, 0)}°C·최저 ${fmt(p0.tmin, 0)}°C, ${when} ${fmt(p0.temp, 0)}°C, 최대 강수확률 ${popTxt}(예상 강수량 ${fmt(p0.precip, 1)}mm), 최대 풍속 ${fmt(p0.wind, 0)}km/h로 예보됩니다. (${p0.sourceLabel} 기준)`
     });
   } else {
     qa.push({
@@ -460,7 +460,8 @@ function buildCourseFaq(course, rec, todayStr) {
     const s = View.daySummary(d), p = s && s.primary;
     if (!p) return null;
     const [dsc] = wmo(p.code);
-    return `${d.date.slice(5).replace('-', '.')}(${weekday(d.date)})은 ${dsc}, 최고 ${fmt(p.tmax, 0)}°C·최저 ${fmt(p.tmin, 0)}°C, ${p.pop != null ? `강수확률 ${fmt(p.pop, 0)}%` : '강수확률 정보 없음'}`;
+    const lr = s.lightning;
+    return `${d.date.slice(5).replace('-', '.')}(${weekday(d.date)})은 ${dsc}, 최고 ${fmt(p.tmax, 0)}°C·최저 ${fmt(p.tmin, 0)}°C, ${p.pop != null ? `강수확률 ${fmt(p.pop, 0)}%` : '강수확률 정보 없음'}${lr ? `, 낙뢰 위험은 ${lr.tag}` : ''}`;
   };
   const wparts = [sat, sun].filter(Boolean).map(descDay).filter(Boolean);
   qa.push({
@@ -614,7 +615,7 @@ ${siteHeader(zone.slug)}
   <section class="panel-block" aria-labelledby="daily-h">
     <h2 id="daily-h" class="section-h">10일 예보 — ${esc(course.name)}</h2>
     <div class="tbl-scroll" id="daily-wrap">${dailyHtml}</div>
-    <p class="hint">오늘~3일은 기상청 단기예보(강수확률 포함), 4일 이후는 노르웨이 MET 예보(6시간 구간)입니다. 표의 날짜 행을 누르면 그 날짜 예보로 바뀝니다.</p>
+    <p class="hint">오늘~3일은 기상청 단기예보(강수확률 포함), 4일 이후는 노르웨이 MET 예보(6시간 구간)입니다. 표의 날짜 행을 누르면 그 날짜 예보로 바뀝니다. 기상청 단기예보는 뇌우·낙뢰 정보를 제공하지 않아, 낙뢰 위험은 같은 날짜·시간대의 MET 뇌우 신호가 있으면 ‘높음’, 없으면 ‘확인 불가’로 표시합니다.</p>
   </section>
   <section class="panel-block faq" aria-labelledby="faq-h">
     <h2 id="faq-h" class="section-h">자주 묻는 질문</h2>
@@ -706,7 +707,7 @@ async function main() {
   await copyAsset('assets/style.css');
   await copyAsset('assets/favicon.svg');
   await copyAsset('assets/og-cover.png');
-  await copyAsset('courses.js', 'assets/courses.js');
+  await copyAsset('assets/courses.js');
   await copyAsset('assets/forecast-view.js');
 
   // HTML 164장
@@ -736,7 +737,8 @@ async function main() {
         return {
           date: day.date, tempHour: p.tempHour, t: p.temp, code: p.code, pop: p.pop,
           tmax: p.tmax, tmin: p.tmin, wind: p.wind, precip: p.precip,
-          source: p.source, hasThunder: p.hasThunder
+          source: p.source, hasThunder: p.hasThunder,
+          lightning: s && s.lightning ? { tag: s.lightning.tag, cls: s.lightning.cls, code: s.lightning.code } : null
         };
       }).filter(Boolean)
     };
@@ -800,12 +802,29 @@ async function main() {
     const txt = await fs.readFile(f, 'utf8');
     if (/name="robots" content="noindex/.test(txt)) problems.push(`${path.relative(DIST, f)}: noindex 설정됨`);
   }
+  // 낙뢰 안전 검증: 기상청 단기예보 구간(primary=kma)은 절대 '낮음'으로 단정하지 않는다
+  let allRiskDays = 0, kmaRiskDays = 0, kmaLowRiskDays = 0, thunderRiskDays = 0, unknownRiskDays = 0, metLowRiskDays = 0;
+  for (const c of GOLF_COURSES) {
+    for (const d of (records[c.id].days || [])) {
+      const s = View.daySummary(d);
+      if (!s || !s.primary || !s.lightning) continue;
+      allRiskDays++;
+      if (s.primary.source === 'kma') {
+        kmaRiskDays++;
+        if (s.lightning.tag === '낮음' || s.lightning.level === 'low') kmaLowRiskDays++;
+      } else if (s.lightning.level === 'low') metLowRiskDays++;
+      if (s.lightning.level === 'high') thunderRiskDays++;
+      if (s.lightning.level === 'unknown') unknownRiskDays++;
+    }
+  }
+  if (kmaLowRiskDays) problems.push(`기상청 구간에 낙뢰 위험 '낮음'이 ${kmaLowRiskDays}건 있음(0건이어야 함)`);
   if (leaks.length) problems.push('금지 문자열 발견:\n  ' + leaks.join('\n  '));
 
   console.log(`[빌드] HTML ${htmlCount}장 (홈 1 · 권역 ${ZONES.length} · 코스 ${GOLF_COURSES.length}) + 404 → dist/`);
   console.log(`[빌드] sitemap.xml URL ${sitemapLocs}개 (홈 1 + 권역 ${ZONES.length} + 우선 코스 ${PRIORITY_COURSES.length}) · sitemap-all.xml URL ${sitemapAllLocs}개 · robots.txt Sitemap=${SITE}/sitemap.xml · 데이터 JSON ${GOLF_COURSES.length + 1}개`);
   const htmlTotal = allFiles.filter(f => f.endsWith('.html')).length;
   console.log(`[빌드] 총 파일 ${allFiles.length}개 · HTML ${htmlTotal}개(404 포함) · fixture=${!!forecast.fixture} · today=${todayStr}`);
+  console.log(`[낙뢰] 일별 ${allRiskDays}건 중 기상청 구간 ${kmaRiskDays}건(낮음 ${kmaLowRiskDays}건) · 높음 ${thunderRiskDays} · 확인 불가 ${unknownRiskDays} · MET 전용 낮음 ${metLowRiskDays}`);
   if (problems.length) {
     console.error('[검증 실패]\n - ' + problems.join('\n - '));
     process.exitCode = 1;
@@ -814,7 +833,10 @@ async function main() {
   }
 }
 
-main().catch(err => {
-  console.error('[빌드 오류]', err && err.stack ? err.stack : err);
-  process.exitCode = 1;
-});
+const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isDirectRun) {
+  main().catch(err => {
+    console.error('[빌드 오류]', err && err.stack ? err.stack : err);
+    process.exitCode = 1;
+  });
+}

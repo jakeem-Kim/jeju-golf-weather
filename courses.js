@@ -1,9 +1,20 @@
-/* ===== 골프날씨 · 공통 코스 데이터 & 순수 유틸 (브라우저·Node 공용) =====
-   - 비밀값(API 키)이나 외부 예보 API 호출 코드는 이 파일에 두지 않습니다.
-   - 예보 수집은 scripts/fetch-weather.mjs(Node)가 환경변수로 주입된 인증키로만 수행합니다.
-   - 정적 페이지 빌드는 scripts/build-static.mjs 가 이 파일을 읽어 사용합니다.
-   - 브라우저에서는 <script src="/assets/courses.js"></script> 로 읽고 전역 GolfWeatherLib 를 사용합니다. */
+/* ===== 골프 기상 허브 · 공통 데이터 & 로직 ===== */
 
+/* ── 접속 통계 (GoatCounter · 쿠키 없음) ──
+   goatcounter.com 가입 후 정한 코드(subdomain)를 아래에 넣으면 index/detail 모든 페이지에서 자동 집계됩니다.
+   예) 코드가 "jejugolf" 이면 대시보드는 https://jejugolf.goatcounter.com 에서 확인.
+   값이 비어 있으면(=미설정) 통계는 비활성 상태로 아무 것도 로드하지 않습니다. */
+const GOATCOUNTER_CODE = "jakeem";   // 대시보드: https://jakeem.goatcounter.com
+(function loadAnalytics(){
+  if(!GOATCOUNTER_CODE) return;
+  var s=document.createElement('script');
+  s.async=true; s.src="//gc.zgo.at/count.js";
+  s.setAttribute('data-goatcounter', "https://"+GOATCOUNTER_CODE+".goatcounter.com/count");
+  (document.head||document.documentElement).appendChild(s);
+})();
+
+/* 등록된 골프장 (여기에 추가하면 허브 드롭다운·상세 페이지에 자동 반영)
+   zone: 지역 그룹 / lat·lon: 기상모델(약 11km)용 시·군·읍 단위 좌표(코스 위치 근사) */
 const GOLF_COURSES = [
   /* ── 수도권 (서울·경기·인천) ── */
   { id:"gzeaglemont",name:"골프존카운티 이글몬트",zone:"수도권", region:"경기 안성", addr:"안성시 보개면 보삼로 106", lat:37.03, lon:127.30 },
@@ -174,49 +185,85 @@ const GOLF_COURSES = [
   { id:"haevichi",  name:"해비치CC",          zone:"제주", region:"서귀포", addr:"서귀포시 표선면", lat:33.33, lon:126.83 },
   { id:"teddy",     name:"테디밸리GC",        zone:"제주", region:"서귀포", addr:"서귀포시 안덕면", lat:33.27, lon:126.39 }
 ];
-/* 드롭다운·허브 지역 그룹 순서와 URL 슬러그 */
+
+/* 드롭다운 지역 그룹 순서 */
 const ZONE_ORDER = ["수도권","강원","충청","영남","호남","제주"];
-const ZONE_SLUGS = {
-  "수도권":"sudogwon",
-  "강원":"gangwon",
-  "충청":"chungcheong",
-  "영남":"yeongnam",
-  "호남":"honam",
-  "제주":"jeju"
-};
+
 function courseById(id){ return GOLF_COURSES.find(c=>c.id===id) || null; }
 
-/* 라운딩 시간대(06–19시) */
+/* ────────────────────────────────────────────────────────────
+   기상청(KMA) 공식 단기예보 API 설정
+   ─────────────────────────────────────────────────────────────
+   Open-Meteo는 기상청이 2026년 3월 말 UM→KIM 모델로 교체한 이후
+   KMA 재제공을 중단했습니다(kma_seamless 응답이 전부 null).
+   그래서 기상청 데이터는 공식 API(data.go.kr 단기예보 조회서비스,
+   VilageFcstInfoService_2.0/getVilageFcst)에서 직접 가져옵니다.
+   ※ 정적 사이트라 키가 브라우저에 노출됩니다. 무료 트래픽 키이며,
+     필요하면 data.go.kr에서 사용량/도메인 제한 설정을 권장합니다.
+   ※ 아래에는 반드시 "일반 인증키(Decoding)" 값을 넣습니다.        */
+const KMA_SERVICE_KEY = "J18NfUWnaXzo/5CnJV9SPhvqxiQVJA/4+LUTjkD+cuz7bHg+bap7JKKidPTlXlQbXoxTPmJg21W9YPqePCrS0Q==";
+
+const MODELS = [
+  { key:"kma",            label:"기상청 KMA",    flag:"🇰🇷", official:true },
+  { key:"jma_seamless",   label:"일본기상청 JMA",  flag:"🇯🇵" },
+  { key:"ecmwf_ifs025",   label:"유럽 ECMWF",    flag:"🇪🇺" },
+  { key:"icon_seamless",  label:"독일 DWD",      flag:"🇩🇪" },
+  { key:"gfs_seamless",   label:"미국 NOAA",     flag:"🇺🇸" },
+  { key:"meteofrance_seamless", label:"메테오프랑스", flag:"🇫🇷" },
+  { key:"ukmo_seamless",  label:"영국 UKMO",     flag:"🇬🇧" },
+  { key:"metno_seamless", label:"노르웨이 MET",   flag:"🇳🇴" }
+];
+/* Open-Meteo에서 받는 모델(기상청 제외) */
+const OM_MODELS = MODELS.filter(m=>!m.official);
 const PLAY_HOURS = [6,7,8,9,10,11,12,13,14,15,16,17,18,19];
 
-/* WMO 날씨 코드 → [설명, 이모지] */
 const WMO = {0:["맑음","☀️"],1:["대체로 맑음","🌤️"],2:["부분 흐림","⛅"],3:["흐림","☁️"],45:["안개","🌫️"],48:["짙은 안개","🌫️"],51:["약한 이슬비","🌦️"],53:["이슬비","🌦️"],55:["강한 이슬비","🌦️"],56:["어는 이슬비","🌧️"],57:["강한 어는 이슬비","🌧️"],61:["약한 비","🌧️"],63:["비","🌧️"],65:["강한 비","🌧️"],66:["어는 비","🌧️"],67:["강한 어는 비","🌧️"],68:["진눈깨비","🌨️"],69:["강한 진눈깨비","🌨️"],71:["약한 눈","🌨️"],73:["눈","🌨️"],75:["강한 눈","🌨️"],77:["싸락눈","🌨️"],80:["약한 소나기","🌦️"],81:["소나기","🌦️"],82:["강한 소나기","⛈️"],85:["소낙눈","🌨️"],86:["강한 소낙눈","🌨️"],95:["뇌우","⛈️"],96:["우박 동반 뇌우","⛈️"],99:["강한 우박 뇌우","⛈️"]};
-function wmo(c){ return WMO[c] || ["—","·"]; }
+function wmo(c){ return WMO[c] || ["-","❓"]; }
 
-function windDir(deg){
-  if(deg==null || isNaN(Number(deg))) return "—";
-  const d=["북","북동","동","남동","남","남서","서","북서"];
-  return d[Math.round(Number(deg)/45)%8];
-}
+function windDir(deg){ if(deg==null) return "-"; const d=["북","북동","동","남동","남","남서","서","북서"]; return d[Math.round(deg/45)%8]; }
 function fmt(v,dec=0,dash="—"){
-  if(v==null||v===''||isNaN(Number(v))) return dash;
+  if(v==null||isNaN(v)) return dash;
   const s=Number(v).toFixed(dec);
   return /^-0(\.0*)?$/.test(s) ? s.slice(1) : s;   // -0.2 → "0" (음수 0 표기 방지)
 }
-function weekday(dateStr){ const d=new Date(dateStr+"T00:00:00Z"); return ["일","월","화","수","목","금","토"][d.getUTCDay()]+"요일"; }
-function weekdayIndex(dateStr){ return new Date(dateStr+"T00:00:00Z").getUTCDay(); }
 
-/* 낙뢰 위험도 — 예보 기상코드의 뇌우(≥95) 여부로 판단 */
+function weekday(dateStr){ const d=new Date(dateStr+"T00:00:00"); return ["일","월","화","수","목","금","토"][d.getDay()]+"요일"; }
+function daysUntil(dateStr){ const t=new Date(dateStr+"T00:00:00"); const now=new Date(); now.setHours(0,0,0,0); return Math.round((t-now)/86400000); }
+function availDateStr(dateStr){ const t=new Date(dateStr+"T00:00:00"); t.setDate(t.getDate()-16); return t.toLocaleDateString('ko-KR',{month:'long',day:'numeric'})+"경 (예보 D-16)"; }
+
 function capeRisk(cape, hasThunder){
-  if(hasThunder) return {cls:"high",tag:"높음",txt:"뇌우(낙뢰) 예보 — 라운딩 중단·대피 준비"};
-  if(cape==null) return {cls:"low",tag:"낮음",txt:"예보상 뇌우 신호 없음(기상코드 기준)"};
+  if(hasThunder) return {cls:"high",tag:"높음",txt:"뇌우 발생 예보 — 낙뢰 주의"};
+  if(cape==null) return {cls:"low",tag:"정보없음",txt:"불안정 지수 데이터 없음"};
   if(cape>=2500) return {cls:"high",tag:"매우 높음",txt:"대기 매우 불안정(CAPE "+Math.round(cape)+")"};
   if(cape>=1000) return {cls:"high",tag:"높음",txt:"대기 불안정(CAPE "+Math.round(cape)+") — 오후 뇌우 가능"};
   if(cape>=500)  return {cls:"mid",tag:"보통",txt:"국지적 소나기 가능(CAPE "+Math.round(cape)+")"};
   return {cls:"low",tag:"낮음",txt:"대기 안정(CAPE "+Math.round(cape)+")"};
 }
 
-/* ── 기상청(KMA) 단기예보 격자 변환(DFS LCC, 순수 함수) ────────────── */
+/* 응답이 없으면 timeoutMs 후 포기(기본 10초) — 접속이 막힌 환경에서 화면이 오래 멈추지 않게 함 */
+const FETCH_TIMEOUT_MS = 10000;
+function fetchWithTimeout(url, ms){
+  const ctl = new AbortController();
+  const timer = setTimeout(()=>ctl.abort(), ms||FETCH_TIMEOUT_MS);
+  return fetch(url,{signal:ctl.signal}).finally(()=>clearTimeout(timer));
+}
+async function fetchMaybe(url){
+  try{ const r=await fetchWithTimeout(url); if(!r.ok) return {ok:false, status:r.status}; return {ok:true, data:await r.json()}; }
+  catch(e){ return {ok:false, status:0, timeout:(e&&e.name==='AbortError'), err:e.message}; }
+}
+function mainURL(lat,lon,date){
+  const h="temperature_2m,apparent_temperature,precipitation,precipitation_probability,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,cape,weather_code";
+  return `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=${h}&timezone=Asia%2FSeoul&wind_speed_unit=kmh&start_date=${date}&end_date=${date}&models=best_match`;
+}
+function srcURL(lat,lon,date){
+  const d="temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,weather_code";
+  return `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=${d}&timezone=Asia%2FSeoul&wind_speed_unit=kmh&start_date=${date}&end_date=${date}&models=${OM_MODELS.map(m=>m.key).join(",")}`;
+}
+
+/* ── 기상청(KMA) 공식 단기예보 API ─────────────────────────────
+   위경도 → 기상청 격자(nx,ny) 변환(DFS LCC) 후 getVilageFcst 호출.
+   data.go.kr은 요청 Origin을 반영해 CORS를 허용하므로 브라우저에서
+   직접 fetch 가능. 단기예보 제공 범위는 발표일 기준 약 3일입니다.   */
 function dfsXY(lat, lon){
   const RE=6371.00877, GRID=5.0, SLAT1=30.0, SLAT2=60.0,
         OLON=126.0, OLAT=38.0, XO=43, YO=136, DEGRAD=Math.PI/180;
@@ -238,20 +285,23 @@ function dfsXY(lat, lon){
            ny: Math.floor(ro-ra*Math.cos(theta)+YO+0.5) };
 }
 
-/* 가장 최근 KMA 발표 회차(base_date/base_time). 발표 02·05·08·11·14·17·20·23시 +10분 후 제공 */
-function kmaBaseDateTime(now){
-  const t = new Date((now ? now.getTime() : Date.now()) + 9*3600*1000);  // KST 필드
+/* 가장 최근 발표(base_date/base_time) 계산. 발표시각 02·05·08·11·14·17·20·23시
+   기준 +10분 후 제공. 현재 한국시각(KST) 기준으로 최신 회차 선택. */
+function kmaBaseDateTime(){
+  const kst=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Seoul'}));
   const slots=[23,20,17,14,11,8,5,2];
-  const hm=t.getUTCHours()*60+t.getUTCMinutes();
+  const hm=kst.getHours()*60+kst.getMinutes();
+  const base=new Date(kst);
   let hour=slots.find(s=>hm>=s*60+10);
-  const base=new Date(t.getTime());
-  if(hour===undefined){ base.setUTCDate(base.getUTCDate()-1); hour=23; }
-  const y=base.getUTCFullYear(), m=base.getUTCMonth()+1, d=base.getUTCDate();
-  const p2=n=>String(n).padStart(2,'0');
-  return { base_date:`${y}${p2(m)}${p2(d)}`, base_time:p2(hour)+"00" };
+  if(hour===undefined){ base.setDate(base.getDate()-1); hour=23; }
+  const y=base.getFullYear(), m=base.getMonth()+1, d=base.getDate();
+  return {
+    base_date:`${y}${String(m).padStart(2,'0')}${String(d).padStart(2,'0')}`,
+    base_time:String(hour).padStart(2,'0')+"00"
+  };
 }
 
-/* KMA 하늘상태(SKY)·강수형태(PTY) → WMO 코드 */
+/* KMA 하늘상태(SKY)·강수형태(PTY) → WMO 코드(이모지/설명 재사용) */
 function kmaToWmo(pty, sky){
   pty=Number(pty); sky=Number(sky);
   if(pty===1) return 63;   // 비
@@ -262,6 +312,72 @@ function kmaToWmo(pty, sky){
   if(sky===3) return 2;    // 구름많음
   if(sky===4) return 3;    // 흐림
   return null;
+}
+
+/* 지정 날짜의 기상청 단기예보 요약 반환.
+   성공 시 {ok:true, daily:{...동일 필드명...}, byHour:{hh:{TMP,POP,...}}}   */
+async function fetchKMA(lat, lon, date){
+  if(!KMA_SERVICE_KEY) return {ok:false, reason:'nokey'};
+  const {nx,ny}=dfsXY(lat,lon);
+  const {base_date,base_time}=kmaBaseDateTime();
+  const target=date.replaceAll('-','');
+  const url="https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst"
+    +`?serviceKey=${encodeURIComponent(KMA_SERVICE_KEY)}`
+    +`&pageNo=1&numOfRows=1000&dataType=JSON&base_date=${base_date}&base_time=${base_time}&nx=${nx}&ny=${ny}`;
+  let j;
+  try{
+    const r=await fetchWithTimeout(url);
+    if(!r.ok) return {ok:false, status:r.status};
+    j=await r.json();
+  }catch(e){ return {ok:false, err:e.message}; }
+
+  const items=j && j.response && j.response.body && j.response.body.items
+              && j.response.body.items.item;
+  if(!Array.isArray(items)){
+    const msg=(j && j.response && j.response.header && j.response.header.resultMsg) || 'no items';
+    return {ok:false, msg};
+  }
+  const day=items.filter(it=>it.fcstDate===target);
+  if(!day.length) return {ok:false, reason:'range'};  // 단기예보(약 3일) 범위 밖
+
+  const byHour={}, cat={};
+  day.forEach(it=>{
+    const hh=Number(it.fcstTime.slice(0,2));
+    (byHour[hh]=byHour[hh]||{})[it.category]=it.fcstValue;
+    (cat[it.category]=cat[it.category]||{})[hh]=it.fcstValue;
+  });
+  const pcpMm=v=>{ if(v==null||String(v).includes('없음')) return 0;
+                   const n=parseFloat(v); return isNaN(n)?0:n; };
+  const nums=obj=>Object.values(obj||{}).map(Number).filter(v=>!isNaN(v));
+  const hours=Object.keys(byHour).map(Number);
+  const temps=nums(cat.TMP), pops=nums(cat.POP), winds=nums(cat.WSD);
+  const tmx=nums(cat.TMX), tmn=nums(cat.TMN);
+  const precSum=hours.reduce((s,h)=>s+pcpMm(byHour[h].PCP),0);
+  const rep=byHour[13]||byHour[14]||byHour[12]||byHour[hours[0]]||{};
+  const daily={
+    temperature_2m_max: tmx.length?Math.max(...tmx):(temps.length?Math.max(...temps):null),
+    temperature_2m_min: tmn.length?Math.min(...tmn):(temps.length?Math.min(...temps):null),
+    precipitation_sum:  hours.length?precSum:null,
+    precipitation_probability_max: pops.length?Math.max(...pops):null,
+    wind_speed_10m_max: winds.length?Math.max(...winds)*3.6:null,  // m/s → km/h
+    weather_code: kmaToWmo(rep.PTY, rep.SKY)
+  };
+  return {ok:true, daily, byHour, grid:{nx,ny}};
+}
+
+/* ── 노르웨이 기상청(MET) 직접 예보 백업 (api.met.no) ────────────────
+   Open-Meteo가 응답하지 않을 때(호출 한도 초과·회선 차단·장애) 화면을 비우지 않도록
+   MET 공개 예보 API(locationforecast 2.0 compact)를 브라우저에서 직접 호출합니다.
+   · 좌표만으로 조회하며 인증키가 필요 없습니다(CORS 허용: access-control-allow-origin *).
+   · 브라우저는 User-Agent를 임의로 바꿀 수 없지만 기본 브라우저 UA로도 정상 응답합니다.
+   · 한국은 MET의 전지구 모델(ECMWF 기반, 약 9km) 예보를 쓰며 제공 기간은 약 10일입니다.
+   · 근거리(약 3일)는 1시간 간격, 이후는 6시간 간격으로 내려옵니다.
+   · compact 응답에는 기온·습도·풍향/풍속·강수량·날씨코드만 있고
+     강수확률·돌풍·CAPE는 없습니다(그래서 강수확률은 기상청 단기예보로 보완).      */
+const MET_MAX_DAYS = 10;
+function metURL(lat, lon){
+  return `https://api.met.no/weatherapi/locationforecast/2.0/compact`
+    + `?lat=${Number(lat).toFixed(4)}&lon=${Number(lon).toFixed(4)}`;
 }
 
 /* MET symbol_code → WMO 코드. 뒤에 붙는 _day/_night/_polartwilight는 무시합니다. */
@@ -284,7 +400,7 @@ function metSymbolToWmo(code){
   if(!code) return null;
   const base = String(code).replace(/_(day|night|polartwilight)$/, '');
   if(MET_SYMBOL[base] != null) return MET_SYMBOL[base];
-  const s = base.toLowerCase();
+  const s = base.toLowerCase();                     // 표에 없는 코드는 이름으로 추정
   if(s.includes('thunder')) return 95;
   if(s.includes('snow'))    return 73;
   if(s.includes('sleet'))   return 68;
@@ -308,6 +424,67 @@ function metKST(iso){
   };
 }
 
+/* 지정 날짜의 MET 직접 예보 요약.
+   성공 시 {ok:true, daily:{...}, slots:[...], rep, granularity, updatedAt}   */
+async function fetchMET(lat, lon, date){
+  let j;
+  try{
+    const r = await fetchWithTimeout(metURL(lat, lon));
+    if(!r.ok) return {ok:false, status:r.status};
+    j = await r.json();
+  }catch(e){ return {ok:false, status:0, timeout:!!(e&&e.name==='AbortError'), err:e&&e.message}; }
+
+  const ts = j && j.properties && j.properties.timeseries;
+  if(!Array.isArray(ts) || !ts.length) return {ok:false, reason:'nodata'};
+  const num = v => (v==null||isNaN(Number(v))) ? null : Number(v);
+
+  const slots = [];
+  ts.forEach(e=>{
+    const t = metKST(e.time);
+    const d = (e.data && e.data.instant && e.data.instant.details) || {};
+    const n1 = e.data && e.data.next_1_hours;
+    const n6 = e.data && e.data.next_6_hours;
+    const per = n1 || n6 || null;                  /* 기간 예보(날씨코드·강수량) */
+    if(!t || d.air_temperature==null) return;
+    const det = (per && per.details) || {};
+    slots.push({
+      date: t.date, hour: t.hour, minute: t.minute,
+      span: n1 ? 1 : (n6 ? 6 : 0),                /* 이 값이 적용되는 시간 폭(시간) */
+      temp: num(d.air_temperature),
+      rh:   num(d.relative_humidity),
+      wind: d.wind_speed!=null ? Number(d.wind_speed)*3.6 : null,   /* m/s → km/h */
+      wdir: num(d.wind_from_direction),
+      symbol: (per && per.summary && per.summary.symbol_code) || null,
+      code: metSymbolToWmo(per && per.summary && per.summary.symbol_code),
+      precip: det.precipitation_amount!=null ? Number(det.precipitation_amount) : null
+    });
+  });
+  const day = slots.filter(s=>s.date===date).sort((a,b)=>a.hour-b.hour);
+  if(!day.length) return {ok:false, reason:'range'};    /* 예보 범위(약 10일) 밖 */
+
+  const temps = day.map(s=>s.temp).filter(v=>v!=null);
+  const precs = day.map(s=>s.precip).filter(v=>v!=null);
+  const winds = day.map(s=>s.wind).filter(v=>v!=null);
+  const hasHourly = day.some(s=>s.span===1), has6h = day.some(s=>s.span===6);
+  /* 대표값: 13시를 포함하는 구간 → 없으면 13시에 가장 가까운 구간 */
+  const covering = day.find(s=>s.span>0 && s.hour<=13 && s.hour+s.span>13);
+  const rep = covering || day.reduce((b,s)=> (b==null || Math.abs(s.hour-13)<Math.abs(b.hour-13)) ? s : b, null);
+  const daily = {
+    temperature_2m_max: temps.length?Math.max(...temps):null,
+    temperature_2m_min: temps.length?Math.min(...temps):null,
+    precipitation_sum:  precs.length?precs.reduce((a,b)=>a+b,0):null,
+    precipitation_probability_max: null,             /* MET compact 미제공 */
+    wind_speed_10m_max: winds.length?Math.max(...winds):null,
+    weather_code: rep ? rep.code : null
+  };
+  return {
+    ok:true, date, slots: day, rep, daily,
+    granularity: (hasHourly && has6h) ? 'mixed' : (hasHourly ? '1h' : '6h'),
+    updatedAt: (j.properties.meta && j.properties.meta.updated_at) || null,
+    elevation: (j.geometry && Array.isArray(j.geometry.coordinates)) ? j.geometry.coordinates[2] : null
+  };
+}
+
 /* ── 즐겨찾기 (브라우저 localStorage에 저장, 방문자별 개인 목록) ── */
 const FAV_KEY = "golfwx_favorites_v1";
 function getFavorites(){ try{ return JSON.parse(localStorage.getItem(FAV_KEY)) || []; }catch(e){ return []; } }
@@ -319,13 +496,14 @@ function addFavorite(course,date){
 }
 function removeFavorite(course,date){ saveFavorites(getFavorites().filter(f=>!(f.course===course && f.date===date))); }
 
+/* 예약된 라운딩(기본 프리셋) 숨김 처리 — 방문자가 X로 지운 목록 */
+const DISMISS_KEY = "golfwx_dismissed_presets_v1";
+function getDismissed(){ try{ return JSON.parse(localStorage.getItem(DISMISS_KEY)) || []; }catch(e){ return []; } }
+function isPresetDismissed(course,date){ return getDismissed().some(f=>f.course===course && f.date===date); }
+function dismissPreset(course,date){
+  const a=getDismissed();
+  if(!a.some(f=>f.course===course && f.date===date)){ a.push({course,date}); try{ localStorage.setItem(DISMISS_KEY, JSON.stringify(a)); }catch(e){} }
+}
+
 /* 지도 마커 지역별 색상 */
 const ZONE_COLOR = { "수도권":"#1668c4", "강원":"#0f9a86", "충청":"#c9840a", "영남":"#d43b4a", "호남":"#7a5cd0", "제주":"#d94f97" };
-
-const GolfWeatherLib = {
-  GOLF_COURSES, ZONE_ORDER, ZONE_SLUGS, courseById, PLAY_HOURS, WMO, wmo, windDir, fmt,
-  weekday, weekdayIndex, capeRisk, dfsXY, kmaBaseDateTime, kmaToWmo, MET_SYMBOL, metSymbolToWmo, metKST,
-  FAV_KEY, getFavorites, saveFavorites, isFavorite, addFavorite, removeFavorite, ZONE_COLOR
-};
-if (typeof globalThis !== "undefined") globalThis.GolfWeatherLib = GolfWeatherLib;
-if (typeof module !== "undefined" && module.exports) module.exports = GolfWeatherLib;

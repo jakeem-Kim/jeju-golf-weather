@@ -4,7 +4,7 @@
  *
  * 실행: node scripts/test-legacy-redirect.mjs
  * 검증: 옛 detail.html 의 course/date 해석, verthill 전용 페이지, 홈, 알 수 없는 값 폴백,
- *       courses.js 157개 id 1:1 매핑, HTML 껍데기(canonical·meta refresh·noindex) 배선
+ *       courses.js 157개 id 1:1 매핑, HTML 껍데기(canonical·meta refresh·noindex 없음) 배선
  */
 import { createRequire } from 'node:module';
 import { promises as fs } from 'node:fs';
@@ -15,7 +15,7 @@ const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const DIR = path.join(ROOT, 'legacy-redirect');
-const Lib = require(path.join(ROOT, 'courses.js'));
+const Lib = require(path.join(ROOT, 'assets', 'courses.js'));
 const R = require(path.join(DIR, 'legacy-redirect.js'));
 
 const SITE = 'https://golfnalssi.com';
@@ -82,7 +82,7 @@ const detailHtml = await readLegacy('detail.html');
 const verthillHtml = await readLegacy('verthill-yeongjong.html');
 
 for (const [name, html] of [['index.html', indexHtml], ['detail.html', detailHtml], ['verthill-yeongjong.html', verthillHtml]]) {
-  check(`${name}: noindex`, /<meta name="robots" content="noindex,nofollow">/.test(html), true);
+  check(`${name}: noindex 없음(canonical 과 엇갈리지 않도록)`, /<meta name="robots"[^>]*noindex/i.test(html), false);
   check(`${name}: canonical`, /<link rel="canonical"[^>]*href="https:\/\/golfnalssi\.com\//.test(html), true);
   check(`${name}: meta refresh`, /<meta http-equiv="refresh" content="0;url=https:\/\/golfnalssi\.com\//.test(html), true);
   check(`${name}: location.replace`, /location\.replace\(/.test(html), true);

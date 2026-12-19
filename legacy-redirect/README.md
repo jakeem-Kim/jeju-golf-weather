@@ -4,8 +4,8 @@
 새 사이트 `https://golfnalssi.com/` 로 넘기는 **껍데기 페이지 모음**입니다.
 
 GitHub Pages는 서버측 301 리다이렉트를 지원하지 않으므로
-`<link rel="canonical"> + <meta http-equiv="refresh"> + location.replace()` 로 이동하고,
-옛 URL이 중복 색인되지 않도록 모든 페이지에 `<meta name="robots" content="noindex,nofollow">` 를 넣었습니다.
+`<link rel="canonical"> + <meta http-equiv="refresh"> + location.replace()` 로 이동합니다.
+canonical 로 새 URL 을 가리키면서 `noindex` 를 함께 두면 신호가 엇갈리므로 `noindex` 메타 태그는 넣지 않습니다.
 
 ## 구성
 
@@ -22,7 +22,7 @@ GitHub Pages는 서버측 301 리다이렉트를 지원하지 않으므로
 - 옛 `detail.html` 이 실제로 읽던 쿼리 파라미터는 **`course`(코스 id)**, **`date`(YYYY-MM-DD)**,
   그리고 `course` 가 없을 때만 쓰던 **`lat`·`lon`(선택 `name`·`addr`) 커스텀 좌표**였습니다.
   `id`·`slug`·`name` 단독 파라미터는 옛 소스에서 사용되지 않았습니다.
-- 옛 `courses.js` 의 코스 id **157개**는 새 `courses.js` 의 id 157개와 **전부 동일**합니다(추가·삭제·개명 0건).
+- 옛 `courses.js` 의 코스 id **157개**는 새 `assets/courses.js` 의 id 157개와 **전부 동일**합니다(추가·삭제·개명 0건).
 - `detail.html` 리다이렉트 동작:
   - `course` 가 157개 id 중 하나면 `/courses/{id}/` 로 이동(`date` 가 실제 달력 날짜인 `YYYY-MM-DD` 일 때만 `?date=` 전달).
   - `course` 가 없거나 알 수 없는 값이면(예: 옛 `lat`/`lon` 좌표 전용 주소, 오타, 임의 쿼리) **`https://golfnalssi.com/` 홈으로 안전하게 폴백**합니다.
