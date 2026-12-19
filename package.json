@@ -2,7 +2,7 @@
   "name": "golfnalssi",
   "private": true,
   "version": "1.0.0",
-  "description": "골프날씨 — 전국 157개 골프장 10일 라운딩 날씨 정적 사이트 (기상청 단기예보 + MET Norway)",
+  "description": "골프날씨 — 전국 158개 골프장 10일 라운딩 날씨 정적 사이트 (기상청 단기예보 + MET Norway)",
   "engines": {
     "node": ">=20"
   },
@@ -16,6 +16,7 @@
     "test:kma-key": "node scripts/test-kma-key.mjs",
     "test:search": "node scripts/test-search.mjs",
     "test:dining": "node scripts/test-dining.mjs",
-    "test:share": "node scripts/test-share.mjs"
+    "test:share": "node scripts/test-share.mjs",
+    "test:cron-worker": "node scripts/test-cron-worker.mjs"
   }
 }

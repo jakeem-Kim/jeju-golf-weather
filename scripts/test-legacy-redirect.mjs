@@ -29,10 +29,11 @@ function check(name, actual, expected) {
 
 /* 1) 매핑 테이블 검증 */
 const courseIds = Lib.GOLF_COURSES.map(c => c.id);
-check('매핑 slug 수 = courses.js 코스 수', R.COURSE_SLUGS.length, courseIds.length);
-check('매핑 slug 집합 = courses.js id 집합', [...R.COURSE_SLUGS].sort().join(','), [...courseIds].sort().join(','));
+// 옛 사이트의 코스 id 157개는 모두 새 사이트에 있어야 한다(새로 추가된 코스는 옛 주소가 없으므로 매핑 대상 아님)
+const missingLegacy = R.COURSE_SLUGS.filter(id => !courseIds.includes(id));
+check('옛 매핑 slug 가 모두 courses.js 에 존재(없는 id 수)', missingLegacy.length, 0);
 check('매핑 slug 중복 없음', new Set(R.COURSE_SLUGS).size, R.COURSE_SLUGS.length);
-check('매핑 slug 157개', R.COURSE_SLUGS.length, 157);
+check('옛 매핑 slug 157개(옛 사이트 기준, 고정)', R.COURSE_SLUGS.length, 157);
 
 /* 2) 홈 */
 check('홈 → 홈', R.resolve('home', ''), `${SITE}/`);
@@ -68,12 +69,12 @@ check('detail 빈 course → 홈', R.resolve('detail', '?course=&date=2026-12-20
 
 /* 7) 157개 전 코스 1:1 매핑 */
 let mapped = 0;
-for (const id of courseIds) {
+for (const id of R.COURSE_SLUGS) {
   const expected = `${SITE}/courses/${id}/`;
   if (R.resolve('detail', `?course=${encodeURIComponent(id)}`) === expected) mapped++;
   if (R.resolve('detail', `?course=${encodeURIComponent(id)}&date=2026-12-20`) === `${expected}?date=2026-12-20`) mapped++;
 }
-check('157개 코스 detail 매핑(날짜 유무 2회씩)', mapped, courseIds.length * 2);
+check('옛 157개 코스 detail 매핑(날짜 유무 2회씩)', mapped, R.COURSE_SLUGS.length * 2);
 
 /* 8) HTML 껍데기 배선 확인 */
 async function readLegacy(name) { return fs.readFile(path.join(DIR, name), 'utf8'); }
@@ -113,5 +114,5 @@ check('루트 courses.js 제거(옛 브라우저 호출·옛 키)', await fs.acc
 for (const c of cases) {
   if (!c.ok) console.error(`  ✗ ${c.name}\n      실제: ${c.actual}\n      기대: ${c.expected}`);
 }
-console.log(`[legacy-redirect 테스트] ${cases.length - failed}/${cases.length} 통과 · 코스 ${courseIds.length}개 매핑 · 폴백 케이스 포함`);
+console.log(`[legacy-redirect 테스트] ${cases.length - failed}/${cases.length} 통과 · 옛 코스 ${R.COURSE_SLUGS.length}개 매핑 · 폴백 케이스 포함`);
 if (failed) process.exitCode = 1;
