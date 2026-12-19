@@ -1,0 +1,12 @@
+# 빌드 산출물 · 로컬 캐시 · 비밀값
+dist/
+node_modules/
+.env
+.env.*
+data/cache/
+data/forecast.json
+data/courses/
+
+# OS / 편집기
+.DS_Store
+Thumbs.db

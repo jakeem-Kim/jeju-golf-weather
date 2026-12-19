@@ -1,0 +1,32 @@
+{
+  "siteUrl": "https://golfnalssi.com",
+  "siteName": "골프날씨",
+  "siteTagline": "전국 157개 골프장 10일 라운딩 날씨",
+  "wranglerProjectName": "golfnalssi",
+  "goatCounterCode": "",
+  "cloudflareWebAnalyticsToken": "",
+  "naverSiteVerification": "",
+  "googleSiteVerification": "",
+  "sitemapPriorityCourseSlugs": [
+    "bbcheongna",
+    "club72",
+    "verthill",
+    "blackstonei",
+    "riviera",
+    "phoenix",
+    "alpensia",
+    "highone",
+    "woojung",
+    "anantijoongang",
+    "rainbow",
+    "busan",
+    "dongrae",
+    "tongdo",
+    "mudeung",
+    "jeonju",
+    "ninebridge",
+    "pinx",
+    "skyhill",
+    "haevichi"
+  ]
+}

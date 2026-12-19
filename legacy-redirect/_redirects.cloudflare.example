@@ -1,0 +1,14 @@
+# Cloudflare Pages 에서 옛 경로를 서버 301 로 넘길 때의 예시입니다.
+# (GitHub Pages 는 서버 301 을 지원하지 않아 이 폴더의 HTML 은 canonical + meta refresh + JS replace 를 씁니다.)
+#
+# 주의: Cloudflare Pages 의 _redirects 는 '쿼리 파라미터별 매칭'을 지원하지 않습니다.
+#   - / 와 /verthill-yeongjong.html 같은 고정 경로는 아래처럼 서버 301 이 가능합니다.
+#   - /detail.html?course=... 는 쿼리 값에 따라 목적지가 달라지므로 _redirects 로는 매핑할 수 없습니다.
+#     Cloudflare Pages 로 옮긴다면 Pages Function(functions/detail.js)으로 301 을 만들거나,
+#     이 폴더의 detail.html 클라이언트 리다이렉트를 그대로 쓰면 됩니다.
+#
+# 사용법: 옛 사이트를 Cloudflare Pages 프로젝트로 서빙할 경우 이 파일을 `_redirects` 라는 이름으로
+#   프로젝트의 정적 출력 디렉터리 루트에 둡니다. (이 파일 자체는 정적 자산으로 서빙되지 않습니다.)
+
+/  https://golfnalssi.com/  301
+/verthill-yeongjong.html  https://golfnalssi.com/courses/verthill/  301
