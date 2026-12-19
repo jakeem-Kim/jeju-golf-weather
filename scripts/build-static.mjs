@@ -247,8 +247,20 @@ ${siteHeader(null)}
   <section class="hero">
     <div class="eyebrow">⛳ GOLF NALSSI</div>
     <h1>골프장 날씨 · 전국 ${count}곳 10일 예보</h1>
-    <p>지도에서 골프장을 고르거나 목록에서 선택하면, 기상청 단기예보와 노르웨이 MET 10일 예보로 만든 라운딩 날씨 페이지(시간대별 기온·강수확률·바람·낙뢰 위험)로 이동합니다. 3시간마다 자동 갱신됩니다.</p>
+    <p>골프장을 검색하거나 지도·목록에서 고르면, 기상청 단기예보와 노르웨이 MET 10일 예보로 만든 라운딩 날씨 페이지(시간대별 기온·강수확률·바람·낙뢰 위험)로 이동합니다. 3시간마다 자동 갱신됩니다.</p>
     ${kmaNotice}
+    <div class="course-search" role="search">
+      <label class="sr-only" for="courseSearch">골프장 검색</label>
+      <div class="cs-box">
+        <span class="cs-icon" aria-hidden="true">🔍</span>
+        <input id="courseSearch" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" spellcheck="false"
+          placeholder="골프장 이름·지역 검색 (예: 나인브릿지, ㄴㅇㅂ, 용인)"
+          role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="courseSearchResults">
+        <button type="button" class="cs-clear" id="courseSearchClear" aria-label="검색어 지우기" hidden>×</button>
+      </div>
+      <ul class="cs-results" id="courseSearchResults" role="listbox" aria-label="골프장 검색 결과" hidden></ul>
+      <p class="cs-empty" id="courseSearchEmpty" role="status" aria-live="polite" hidden></p>
+    </div>
   </section>
 
   <section class="panel map-panel" aria-label="지도에서 골프장 선택">
@@ -285,6 +297,7 @@ ${attributionFooter(forecast)}
 <script type="application/json" id="home-courses">${safeJson(mapData)}</script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="/assets/courses.js"></script>
+<script src="/assets/search.js"></script>
 <script>${homeInlineScript()}</script>
 </body>
 </html>`;
@@ -722,6 +735,7 @@ async function main() {
   await copyAsset('assets/og-cover.png');
   await copyAsset('assets/courses.js');
   await copyAsset('assets/forecast-view.js');
+  await copyAsset('assets/search.js');
 
   // HTML 164장
   let htmlCount = 0;
