@@ -24,6 +24,7 @@ scripts/
   build-static.mjs             dist/ 생성 (홈·권역 6·코스 157 = 164 HTML, sitemap.xml·sitemap-all.xml, robots, 404, _headers)
   test-legacy-redirect.mjs     legacy-redirect/ 매핑·폴백 자동 테스트
   test-lightning.mjs           낙뢰 위험 3케이스 자동 테스트 (기상청+MET thunder / 미제공 확인 불가 / MET 전용)
+  test-search.mjs              홈 골프장 검색(정규화·순위·초성·여러 단어·전체 코스 자기 이름 1순위) 테스트
   lib/fixture.mjs              검증용 고정 샘플 예보 (네트워크·키 없이 빌드 시험)
 legacy-redirect/               옛 GitHub Pages URL → golfnalssi.com 리다이렉트 껍데기 + 적용 안내
                                (저장소 루트의 index.html·detail.html·verthill-yeongjong.html·legacy-redirect.js 에 적용됨,

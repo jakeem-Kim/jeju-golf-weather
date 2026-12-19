@@ -230,3 +230,19 @@ details p{margin:8px 0 2px;font-size:13.5px;color:var(--muted)}
 /* 404 */
 .page-404 main{padding:60px 18px}
 .page-404 p{color:var(--muted)}
+
+/* 홈 골프장 검색창 */
+.course-search{position:relative;margin:16px 0 0;max-width:560px}
+.cs-box{display:flex;align-items:center;gap:8px;background:var(--panel);border:1.5px solid var(--line);border-radius:12px;padding:0 10px 0 12px}
+.cs-box:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+.cs-icon{font-size:15px;opacity:.7}
+.course-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--txt);font:inherit;font-size:16px;padding:12px 0}
+.course-search input::-webkit-search-cancel-button{display:none}
+.cs-clear{border:0;background:transparent;color:var(--muted);font-size:22px;line-height:1;padding:4px 6px;cursor:pointer;border-radius:6px}
+.cs-clear:hover,.cs-clear:focus-visible{color:var(--txt);background:var(--panel2)}
+.cs-results{position:absolute;z-index:1000;left:0;right:0;top:calc(100% + 6px);margin:0;padding:6px;list-style:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.16);max-height:min(60vh,420px);overflow:auto}
+.cs-results li a{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 12px;border-radius:8px;text-decoration:none;color:var(--txt)}
+.cs-results li.active a,.cs-results li a:hover{background:var(--panel2)}
+.cs-name{font-weight:700}
+.cs-meta{color:var(--muted);font-size:12.5px;white-space:nowrap}
+.cs-empty{margin:8px 2px 0;color:var(--muted);font-size:13px}
