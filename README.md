@@ -1,0 +1,93 @@
+# 골프날씨 (golfnalssi)
+
+전국 157개 골프장의 10일 라운딩 날씨를 정적 HTML로 제공하는 사이트입니다.
+브라우저가 예보 API를 직접 부르지 않고, **GitHub Actions가 3시간마다 기상청·MET 예보를 서버에서 수집 → 정적 HTML 164장 + JSON 생성 → Cloudflare Pages 배포**하는 구조입니다.
+
+- 기상청(KMA) 단기예보 — 공공데이터포털 「기상청_단기예보 조회서비스」, 공공누리 제1유형(출처표시)
+- 노르웨이 기상청(MET Norway) Locationforecast 2.0 — CC BY 4.0, `User-Agent: golfnalssi.com https://golfnalssi.com/`
+- 호스팅: Cloudflare Pages (무료) · 도메인: `https://golfnalssi.com`
+- 외부 패키지 의존성 0개 (Node 20+ 내장 기능만 사용)
+
+## 구조
+
+```
+courses.js                     코스 157곳 데이터 + 순수 유틸 (키·외부 API 호출 없음, 브라우저/Node 공용)
+site.config.json               도메인·사이트명·분석(GoatCounter/Cloudflare)·검색엔진 소유확인 설정
+assets/
+  style.css                    공통 스타일
+  forecast-view.js             예보 카드·10일 표 렌더러 (빌드와 브라우저 날짜 전환 공용)
+  og-cover.png / favicon.svg   OG 이미지(1200×630) · 파비콘
+scripts/
+  fetch-weather.mjs            KMA 145격자 + MET 156좌표 수집 → data/forecast.json · data/courses/*.json
+  build-static.mjs             dist/ 생성 (홈·권역 6·코스 157 = 164 HTML, sitemap, robots, 404, _headers)
+  lib/fixture.mjs              검증용 고정 샘플 예보 (네트워크·키 없이 빌드 시험)
+legacy-redirect/               옛 GitHub Pages URL → golfnalssi.com 리다이렉트 껍데기 + 적용 안내
+.github/workflows/update-and-deploy.yml   cron(3시간) 수집 → 빌드 → Cloudflare Pages 배포
+```
+
+## 로컬 실행
+
+```bash
+# 1) 수집기 자체 점검 (네트워크 호출 없음)
+node scripts/fetch-weather.mjs --dry-run
+
+# 2) 실제 수집 (KMA_SERVICE_KEY 가 없으면 MET 전용 + 직전 캐시로 폴백)
+KMA_SERVICE_KEY='...' node scripts/fetch-weather.mjs
+
+# 2-대안) 검증용 샘플 예보 생성 (네트워크 없음, fixture=true)
+node scripts/fetch-weather.mjs --fixture
+
+# 3) 정적 빌드 → dist/  (data/forecast.json 이 없으면 자동으로 fixture 사용)
+node scripts/build-static.mjs
+
+# 4) 로컬 미리보기
+python3 -m http.server 8080 -d dist
+```
+
+## 출력 `dist/`
+
+| 경로 | 수 | 비고 |
+|---|---|---|
+| `/index.html` | 1 | 지도(Leaflet)·즐겨찾기·권역 허브 링크·전국 157곳 정적 링크 |
+| `/sudogwon/` `/gangwon/` `/chungcheong/` `/yeongnam/` `/honam/` `/jeju/` | 6 | 권역 허브 (지역별 목록 + 오늘 날씨) |
+| `/courses/{id}/index.html` | 157 | 코스 페이지: title·description·canonical·OG·`GolfCourse`+`BreadcrumbList`+`WebPage`+`FAQPage` JSON-LD, 10일 표, 시간대별(06–19시), 출처 비교, FAQ, 내부 링크 |
+| `/sitemap.xml` · `/robots.txt` | — | 164개 canonical URL (`https://golfnalssi.com`) |
+| `/data/summary.json` · `/data/courses/{id}.json` | — | 홈 즐겨찾기 카드·코스 페이지용 로컬 JSON |
+| `/assets/*` · `/404.html` · `/_headers` | — | 공통 자산 · 404 · Cloudflare Pages 캐시 헤더 |
+
+예보 표시는 모두 **서버에서 미리 렌더된 HTML**이며, 날짜 전환(`/courses/{id}/?date=YYYY-MM-DD`)과 ⭐즐겨찾기(localStorage `golfwx_favorites_v1`)만 브라우저 스크립트가 담당합니다. canonical은 `?date=` 유무와 무관하게 `/courses/{id}/` 입니다.
+
+## 설정 — `site.config.json`
+
+- `siteUrl` / `siteName` / `wranglerProjectName`: 도메인·브랜드·Cloudflare Pages 프로젝트명
+- `goatCounterCode`: 새 중립 코드(예: `golfnalssi`)를 넣으면 GoatCounter 스크립트가 pages에 자동 삽입됩니다. **비어 있으면 분석 스크립트 없음** (기본값 비움 — 옛 개인 코드는 제거됨)
+- `cloudflareWebAnalyticsToken`: Cloudflare Web Analytics 토큰을 넣으면 자동 삽입(선택)
+- `naverSiteVerification` / `googleSiteVerification`: 값이 있으면 정적 `<head>`에 소유확인 메타 삽입
+
+## GitHub Secrets (저장소 Settings → Secrets and variables → Actions)
+
+| Secret | 용도 |
+|---|---|
+| `KMA_SERVICE_KEY` | data.go.kr에서 **재발급받은** 기상청 단기예보 일반 인증키(Decoding). 워크플로 env로만 주입 |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare Pages 배포 권한 토큰 (없으면 빌드만 하고 배포는 경고 후 건너뜀) |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare 계정 ID |
+
+> 기존 저장소 이력에 하드코딩돼 있던 KMA 키는 이미 공개된 것으로 보고 **반드시 data.go.kr에서 재발급(기존 키 무효화)** 후 새 키를 Secret에 등록하세요.
+
+## Cloudflare Pages 최초 설정 (1회)
+
+1. Cloudflare 계정 생성 → Pages 프로젝트 `golfnalssi` 생성 (Git 연동 없이 Direct Upload / `wrangler pages deploy` 사용).
+2. 도메인 `golfnalssi.com` 등록 → 사이트 → Custom domains에 프로젝트 연결 (DNS 자동, HTTPS 자동).
+3. GitHub Actions를 한 번 수동 실행(`workflow_dispatch`)해 `dist/` 배포 확인.
+
+## 옛 GitHub Pages 리다이렉트
+
+`legacy-redirect/` 폴더와 같은 폴더의 `README.md` 를 참고하세요.
+
+## 검증 체크리스트
+
+```bash
+node scripts/build-static.mjs
+# 빌드 스크립트가 자체 검증: HTML 164장(+404) · sitemap 164 URL · dist 내 금지 문자열/키 없음
+test -f dist/index.html && test -f dist/sudogwon/index.html && test -f dist/courses/ariji/index.html
+```
