@@ -1,0 +1,86 @@
+name: Update forecast and deploy
+
+on:
+  schedule:
+    # 매 3시간: KST 02:30 · 05:30 · 08:30 · 11:30 · 14:30 · 17:30 · 20:30 · 23:30
+    - cron: '30 2,5,8,11,14,17,20,23 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: '캐시(Expires·발표 회차)를 무시하고 다시 수집'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-and-deploy
+  cancel-in-progress: false
+
+jobs:
+  build-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TZ: Asia/Seoul
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Restore weather cache (KMA grids · MET Expires/Last-Modified)
+        uses: actions/cache@v4
+        with:
+          path: data/cache
+          key: weather-cache-${{ github.run_id }}
+          restore-keys: |
+            weather-cache-
+
+      - name: Fetch forecast (KMA 145 grids + MET 156 coords)
+        env:
+          # data.go.kr 에서 재발급한 「기상청_단기예보 조회서비스」 일반 인증키(Decoding)
+          KMA_SERVICE_KEY: ${{ secrets.KMA_SERVICE_KEY }}
+        run: |
+          if [ "${{ inputs.force }}" = "true" ]; then
+            node scripts/fetch-weather.mjs --force
+          else
+            node scripts/fetch-weather.mjs
+          fi
+
+      - name: Build static site (164 pages + sitemap/robots)
+        run: node scripts/build-static.mjs
+
+      - name: Resolve Cloudflare Pages project name
+        id: project
+        run: |
+          NAME="$(node -p "require('./site.config.json').wranglerProjectName || 'golfnalssi'")"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Check Cloudflare credentials
+        id: cf
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$CF_API_TOKEN" ] && [ -n "$CF_ACCOUNT_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID 시크릿이 없어 배포를 건너뜁니다."
+          fi
+
+      - name: Deploy dist to Cloudflare Pages
+        if: steps.cf.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx --yes wrangler@4 pages deploy dist \
+            --project-name="${{ steps.project.outputs.name }}" \
+            --branch=main \
+            --commit-dirty=true
