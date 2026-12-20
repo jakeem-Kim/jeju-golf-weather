@@ -1,10 +1,6 @@
 name: Update forecast and deploy
 
 on:
-  schedule:
-    # 매 3시간: KST 02:17 · 05:17 · 08:17 · 11:17 · 14:17 · 17:17 · 20:17 · 23:17
-    # (정시·30분은 GitHub 예약 실행이 몰려 지연·누락될 수 있어 비켜 잡음. 기상청 발표 약 10분 뒤라 최신 회차를 받음)
-    - cron: '17 2,5,8,11,14,17,20,23 * * *'
   workflow_dispatch:
     inputs:
       force:
