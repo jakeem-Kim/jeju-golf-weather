@@ -44,7 +44,11 @@ const MET_CACHE_DIR = path.join(CACHE_DIR, 'met');
 const FORECAST_FILE = path.join(DATA_DIR, 'forecast.json');
 const COURSE_OUT_DIR = path.join(DATA_DIR, 'courses');
 
-const KMA_ENDPOINT = 'https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst';
+const KMA_ENDPOINT = process.env.KMA_ENDPOINT_OVERRIDE || 'https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst'; // 테스트용 대체 주소만 허용
+// 기상청 장애 대비: 응답 자체가 없는(네트워크 오류·시간 초과) 요청이 연속되면, 또는 수집이 너무 오래 걸리면
+// 나머지 격자 호출을 멈추고 직전 캐시·MET로 진행한다. (2026-12-21 GitHub 러너에서 전 격자 'fetch failed' → 40분 시간 초과로 배포 중단된 사고 대응)
+const KMA_NET_FAIL_STOP = Number(process.env.KMA_NET_FAIL_STOP || 5);
+const KMA_DEADLINE_MS = Number(process.env.KMA_DEADLINE_MS || 8 * 60 * 1000);
 const MET_ENDPOINT = 'https://api.met.no/weatherapi/locationforecast/2.0/compact';
 const MET_USER_AGENT = 'golfnalssi.com https://golfnalssi.com/';
 const FETCH_TIMEOUT_MS = 15000;
@@ -330,9 +334,15 @@ async function collectKma(plans, key) {
   let authFailStreak = 0;
   let anySuccess = false;
   let stopped = false;
+  let netFailStreak = 0;
+  const t0 = Date.now();
   const diagSeen = new Set();
   for (const [gk, g] of plans.grids) {
     if (LIMIT && done >= LIMIT) break;
+    if (!stopped && Date.now() - t0 > KMA_DEADLINE_MS) {
+      stopped = true;
+      console.warn(`[KMA] 수집 시간이 ${Math.round(KMA_DEADLINE_MS / 60000)}분을 넘어 나머지 격자 호출을 멈추고 직전 캐시·MET로 진행합니다.`);
+    }
     if (stopped) {
       const cachedRest = await readJson(path.join(KMA_CACHE_DIR, `${gk}.json`));
       if (cachedRest) { results.set(gk, cachedRest); stats.cached++; } else stats.failed++;
@@ -347,8 +357,10 @@ async function collectKma(plans, key) {
     }
     if (!first) await sleep(KMA_MIN_INTERVAL_MS);
     first = false;
+    let gotResponse = false;
     try {
       const res = await fetchWithRetry(kmaRequestUrl(key, base, g));
+      gotResponse = true; netFailStreak = 0;
       const text = await res.text();
       let json = null;
       try { json = JSON.parse(text); } catch { /* 게이트웨이 오류는 XML로 온다 */ }
@@ -379,6 +391,10 @@ async function collectKma(plans, key) {
       anySuccess = true; authFailStreak = 0;
     } catch (e) {
       stats.failed++;
+      if (!gotResponse && ++netFailStreak >= KMA_NET_FAIL_STOP && !stopped) {
+        stopped = true;
+        console.warn(`[KMA] 응답 없는 요청(네트워크 오류·시간 초과)이 ${netFailStreak}건 연속 → 기상청 장애로 보고 나머지 격자 호출을 멈추고 직전 캐시·MET로 진행합니다.`);
+      }
       if (!anySuccess && authFailStreak >= AUTH_FAIL_STOP) {
         stopped = true;
         console.warn(`[KMA] 처음 ${authFailStreak}건이 연속 인증·차단 오류(401/403) → 나머지 격자 호출을 멈추고 직전 캐시·MET로 진행합니다.`);
