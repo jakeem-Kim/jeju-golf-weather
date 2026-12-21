@@ -1,6 +1,6 @@
 # 골프날씨 (golfnalssi)
 
-전국 158개 골프장의 10일 라운딩 날씨를 정적 HTML로 제공하는 사이트입니다.
+전국 160개 골프장의 10일 라운딩 날씨를 정적 HTML로 제공하는 사이트입니다.
 브라우저가 예보 API를 직접 부르지 않고, **GitHub Actions가 3시간마다 기상청·MET 예보를 서버에서 수집 → 정적 HTML 164장 + JSON 생성 → Cloudflare Pages 배포**하는 구조입니다.
 
 - 기상청(KMA) 단기예보 — 공공데이터포털 「기상청_단기예보 조회서비스」, 공공누리 제1유형(출처표시)
@@ -15,7 +15,7 @@ index.html / detail.html / verthill-yeongjong.html / courses.js
                                기존 GitHub Pages 라이브 파일 — 1차 PR에서는 main 원본 그대로 보존(무중단). 2차 PR에서 리다이렉트로 교체
 site.config.json               도메인·사이트명·분석(GoatCounter/Cloudflare)·검색엔진 소유확인 설정
 assets/
-  courses.js                   코스 158곳 데이터 + 순수 유틸 (키·외부 API 호출 없음, 브라우저/Node 공용)
+  courses.js                   코스 160곳 데이터 + 순수 유틸 (키·외부 API 호출 없음, 브라우저/Node 공용)
   forecast-view.js             예보 카드·10일 표 렌더러 (빌드와 브라우저 날짜 전환 공용)
   style.css                    공통 스타일
   og-cover.png / favicon.svg   OG 이미지(1200×630) · 파비콘
@@ -69,11 +69,11 @@ python3 -m http.server 8080 -d dist
 
 | 경로 | 수 | 비고 |
 |---|---|---|
-| `/index.html` | 1 | 지도(Leaflet)·즐겨찾기·권역 허브 링크·전국 158곳 정적 링크 |
+| `/index.html` | 1 | 지도(Leaflet)·즐겨찾기·권역 허브 링크·전국 160곳 정적 링크 |
 | `/sudogwon/` `/gangwon/` `/chungcheong/` `/yeongnam/` `/honam/` `/jeju/` | 6 | 권역 허브 (지역별 목록 + 오늘 날씨) |
-| `/courses/{id}/index.html` | 158 | 코스 페이지: title·description·canonical·OG·`GolfCourse`+`BreadcrumbList`+`WebPage`+`FAQPage` JSON-LD, 10일 표, 시간대별(06–19시), 출처 비교, FAQ, 내부 링크 |
+| `/courses/{id}/index.html` | 160 | 코스 페이지: title·description·canonical·OG·`GolfCourse`+`BreadcrumbList`+`WebPage`+`FAQPage` JSON-LD, 10일 표, 시간대별(06–19시), 출처 비교, FAQ, 내부 링크 |
 | `/sitemap.xml` | 27 | **초기 제출용**: 홈 1 + 권역 허브 6 + 우선 색인 코스 20(`site.config.json`의 `sitemapPriorityCourseSlugs`) |
-| `/sitemap-all.xml` | 165 | **2단계 확장용**: 홈 1 + 권역 6 + 코스 전체 158 |
+| `/sitemap-all.xml` | 167 | **2단계 확장용**: 홈 1 + 권역 6 + 코스 전체 160 |
 | `/robots.txt` | — | `Sitemap: https://golfnalssi.com/sitemap.xml` 유지 |
 | `/data/summary.json` · `/data/courses/{id}.json` | — | 홈 즐겨찾기 카드·코스 페이지용 로컬 JSON |
 | `/assets/*` · `/404.html` · `/_headers` | — | 공통 자산 · 404 · Cloudflare Pages 캐시 헤더 |
