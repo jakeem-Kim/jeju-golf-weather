@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 import { buildFixtureForecast, kstToday } from './lib/fixture.mjs';
 import { validateDining, renderDiningSection, buildGoPages } from './lib/dining.mjs';
 
@@ -34,7 +35,10 @@ const DINING_RAW = await fs.readFile(DINING_FILE, 'utf8')
   .then(t => JSON.parse(t))
   .catch(e => (e && e.code === 'ENOENT' ? { version: 1, courses: {} } : { __parseError: String(e && e.message || e) }));
 let DINING = { byCourse: {}, inquiryUrl: '', problems: [], warnings: [], total: 0 };
-const OG_IMAGE = `${SITE}/assets/og-cover.png`;
+// 공유 미리보기 이미지 주소에 파일 내용 해시를 붙여, 이미지가 바뀌면 주소도 바뀌게 한다.
+// (CDN·카카오톡·슬랙이 예전 이미지를 캐시해 두는 문제 방지. 파일이 같으면 주소도 그대로)
+const OG_IMAGE_VERSION = createHash('sha256').update(await fs.readFile(path.join(ROOT, 'assets', 'og-cover.png'))).digest('hex').slice(0, 8);
+const OG_IMAGE = `${SITE}/assets/og-cover.png?v=${OG_IMAGE_VERSION}`;
 
 const pad2 = n => String(n).padStart(2, '0');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
