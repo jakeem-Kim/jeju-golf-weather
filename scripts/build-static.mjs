@@ -532,7 +532,7 @@ function courseJsonLd(course, canonical, title, description, faq, forecast) {
   const zone = ZONE_BY_NAME[course.zone];
   const graph = [
     {
-      '@type': 'GolfCourse', '@id': `${canonical}#course`, name: course.name, url: canonical,
+      '@type': 'GolfCourse', '@id': `${canonical}#course`, name: course.name, ...(course.alias ? { alternateName: course.alias } : {}), url: canonical,
       address: { '@type': 'PostalAddress', streetAddress: course.addr, addressRegion: course.region, addressCountry: 'KR' },
       geo: { '@type': 'GeoCoordinates', latitude: course.lat, longitude: course.lon }
     },
@@ -624,11 +624,16 @@ function courseInlineScript() {
 })();`;
 }
 
+// 검색 별칭(alias): 정식명과 통칭이 다른 구장은 제목·설명에 '정식명(별칭)'으로 1회 노출한다.
+function nameWithAlias(course) {
+  return course.alias ? `${course.name}(${course.alias})` : course.name;
+}
+
 function renderCourse(course, rec, forecast, todayStr) {
   const zone = ZONE_BY_NAME[course.zone];
   const canonical = `${SITE}/courses/${course.id}/`;
-  const title = `${course.name} 날씨 · 10일 예보 — ${course.region} | ${SITE_NAME}`;
-  const description = `${course.name}(${course.region}) 라운딩 날씨. 기상청 단기예보와 노르웨이 MET 10일 예보로 시간대별 기온·강수확률·바람·낙뢰 위험을 확인하세요. 3시간마다 자동 갱신.`;
+  const title = `${nameWithAlias(course)} 날씨 · 10일 예보 — ${course.region} | ${SITE_NAME}`;
+  const description = `${course.alias ? `${course.name}(${course.alias} · ${course.region})` : `${course.name}(${course.region})`} 라운딩 날씨. 기상청 단기예보와 노르웨이 MET 10일 예보로 시간대별 기온·강수확률·바람·낙뢰 위험을 확인하세요. 3시간마다 자동 갱신.`;
 
   const days = rec.days || [];
   const defaultDate = days.find(d => d.date === todayStr) ? todayStr

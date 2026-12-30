@@ -52,7 +52,7 @@
   function buildIndex(courses) {
     return (courses || []).map(function (c) {
       var name = String(c.name || '');
-      var paren = (name.match(/\(([^)]*)\)/) || [])[1] || '';          // 괄호 속 별칭(예: 클럽72(스카이72))
+      var paren = (name.match(/\(([^)]*)\)/) || [])[1] || c.alias || '';   // 괄호 속 별칭(예: 클럽72(스카이72)) 또는 alias 필드
       var nName = normalize(name.replace(/\([^)]*\)/g, ''));
       return {
         c: c,
